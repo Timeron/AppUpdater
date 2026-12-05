@@ -1,0 +1,171 @@
+# AppUpdater
+
+Aplikacja dla Windows, która utrzymuje aktualne wersje moich programów na kilku komputerach.
+
+Programy nie mają instalatora: każdy leży w osobnym podkatalogu wspólnego folderu, np. `C:\Aplikacje\FilmKraker\`.
+Nowe wersje wgrywam na domowy serwer (Raspberry Pi). AppUpdater porównuje wersje lokalne z wersjami na serwerze
+i na żądanie podmienia programy na nowsze.
+
+## Funkcje
+
+- **Przegląd aplikacji:** wykrywa programy w folderze z aplikacjami i ich wersje
+  (z pliku `appupdater.properties` albo z nazwy pliku `Nazwa-1.0.6.exe`).
+- **Sprawdzanie aktualizacji:** porównuje wersje lokalne z listą `index.json` na serwerze. Wersje porównywane są
+  liczbowo (`1.0.10 > 1.0.9`), a wersja bez kwalifikatora jest nowsza niż z kwalifikatorem (`1.0.7 > 1.0.7-beta`).
+- **Bezpieczna aktualizacja:**
+  - sprawdza, czy aplikacja nie jest uruchomiona,
+  - pobiera paczkę i weryfikuje rozmiar oraz sumę SHA-256,
+  - rozpakowuje ją do katalogu tymczasowego i podmienia folder przez zmianę nazwy,
+  - zachowuje pliki użytkownika wskazane w `preserve`,
+  - w razie błędu zostawia nienaruszoną starą wersję.
+- **Instalacja nowych aplikacji**, które są na serwerze, a nie ma ich jeszcze na tym komputerze.
+- **Kopia zapasowa:** poprzednia wersja każdej aplikacji jest zachowywana. Przycisk „Przywróć poprzednią wersję” cofa aktualizację.
+- **Samoaktualizacja:** jeśli na serwerze jest nowsza wersja AppUpdatera, program pokazuje pasek z przyciskiem
+  „Zaktualizuj AppUpdatera”. Po kliknięciu sam się podmienia i uruchamia ponownie.
+- **Ustawienia na każdym komputerze osobno:** folder z aplikacjami i adres serwera są zapisywane w
+  `%APPDATA%\AppUpdater\config.properties`.
+
+## Architektura
+
+```
+ Komputer deweloperski           Raspberry Pi (sieć domowa)                Komputery z Windows
+ ─────────────────────   SFTP   ┌──────────────────────────────┐   HTTP   ───────────────────
+ Nazwa-1.0.7.zip  ─────────────▶│ /srv/appupdater/files/       │◀───────── AppUpdater
+ (Total Commander,              │   FilmKraker/*.zip, *.txt    │  (tylko   pobiera index.json
+  konto appupdaterftp)          │   AppUpdater/*.zip           │  odczyt)  i paczki zip
+                                │   index.json  ◀── timer 1 min│
+                                └──────────────────────────────┘
+```
+
+- **SFTP** (konto `appupdaterftp`, zamknięte w chroot) służy tylko do wgrywania nowych wersji.
+- **nginx** udostępnia paczki przez HTTP tylko do odczytu i tylko w sieci lokalnej. AppUpdater nie zna żadnego hasła.
+- **`appupdater-index.py`** (timer systemd co minutę) tworzy `index.json` z najnowszą wersją każdej aplikacji,
+  jej sumą SHA-256 i opisem zmian. Pomija pliki w trakcie wgrywania i uszkodzone zipy.
+
+Szczegóły konfiguracji serwera: [`skrypty/pi/README.md`](skrypty/pi/README.md).
+
+## Szybki start
+
+### 1. Serwer (Raspberry Pi)
+
+Skopiuj folder `skrypty/pi` na Pi i uruchom:
+
+```bash
+sudo bash setup-sftp-appupdater.sh    # konto SFTP + katalogi
+sudo bash setup-http-appupdater.sh    # nginx + automatyczny index.json
+```
+
+Sprawdź w przeglądarce: <http://timeron-pi.local/index.json>.
+
+### 2. AppUpdater (Windows)
+
+```bat
+deploy.bat
+```
+
+Rozpakuj `target\release\AppUpdater-<wersja>.zip` (np. do `C:\Aplikacje\`) i uruchom `AppUpdater-<wersja>.exe`.
+Na docelowym komputerze nie trzeba instalować Javy, bo jest wbudowana w paczkę.
+Przy pierwszym uruchomieniu wskaż folder z aplikacjami i adres serwera (domyślnie `http://timeron-pi.local/`).
+
+### 3. Publikowanie nowej wersji aplikacji
+
+Wgraj przez SFTP (konto `appupdaterftp`) do katalogu `/files/<Nazwa>/`:
+
+- `<Nazwa>-<wersja>.zip`, np. `/files/FilmKraker/FilmKraker-1.0.7.zip`,
+- opcjonalnie `<Nazwa>-<wersja>.txt` z opisem zmian (UTF-8).
+
+Po 1–2 minutach nowa wersja pojawi się w `index.json`, a AppUpdater zobaczy ją po kliknięciu „Sprawdź aktualizacje”.
+
+## Wymagania dla aktualizowanych aplikacji
+
+Każda aplikacja publikowana na serwerze musi spełniać kilka zasad:
+
+1. **Paczka:** `<Nazwa>-<wersja>.zip`, wersja `X.Y.Z` (opcjonalnie `-kwalifikator`, np. `2.0.0-beta1`).
+   Bez spacji i polskich znaków w nazwach plików.
+2. **Zawartość:** kompletny folder aplikacji (pliki bezpośrednio w zipie albo w jednym katalogu głównym).
+3. **Plik uruchomieniowy:** `<Nazwa>-<wersja>.exe` w głównym katalogu aplikacji.
+4. **Plik `appupdater.properties`** (zalecany):
+   ```properties
+   name=FilmKraker
+   version=1.0.7
+   exe=FilmKraker-1.0.7.exe
+   preserve=config/**, data, *.db
+   ```
+   `preserve` to pliki użytkownika, które mają przetrwać aktualizację. Wzorce: `*` oznacza dowolne znaki w jednym
+   katalogu, `**` dowolne znaki przez wiele katalogów, a nazwa katalogu obejmuje całą jego zawartość.
+5. **Dane użytkownika:** najlepiej trzymać je poza folderem aplikacji (np. `%APPDATA%\<Nazwa>\`).
+   AppUpdater podmienia cały folder, więc wszystko, czego nie ma w paczce ani w `preserve`, zniknie.
+6. **Przenośność:** aplikacja nie może zależeć od ścieżki, w której leży, ani używać rejestru czy instalatora.
+
+Gotowe polecenie dla agenta AI, który dostosuje do tych zasad inny projekt:
+[`docs/prompt-dla-agenta.md`](docs/prompt-dla-agenta.md).
+
+## Budowanie i wersje AppUpdatera
+
+Wymagania: JDK 21+ (z `jpackage`), Windows 10/11.
+
+| Polecenie | Działanie |
+|---|---|
+| `deploy.bat` | buduje bieżącą wersję z `pom.xml` |
+| `deploy.bat patch` | podnosi wersję `1.2.3 → 1.2.4` i buduje |
+| `deploy.bat minor` | podnosi wersję `1.2.3 → 1.3.0` i buduje |
+| `deploy.bat major` | podnosi wersję `1.2.3 → 2.0.0` i buduje |
+| `deploy.bat 1.5.0` | ustawia podaną wersję (musi być wyższa) i buduje |
+
+`deploy.bat` uruchamia testy, tworzy przez `jpackage` plik `AppUpdater-<wersja>.exe` z ikoną i wbudowaną Javą,
+dodaje `appupdater.properties` i pakuje całość do `target\release\AppUpdater-<wersja>.zip`.
+
+Żeby wydać nową wersję AppUpdatera:
+1. Uruchom `deploy.bat patch`.
+2. Wgraj zip do `/files/AppUpdater/` na serwerze.
+3. Zrób commit zmiany wersji w `pom.xml`.
+
+Zainstalowane AppUpdatery zaktualizują się same.
+
+### Samoaktualizacja – jak działa
+
+Działający program nie może podmienić własnych plików, więc:
+1. AppUpdater pobiera i weryfikuje paczkę, a potem rozpakowuje ją obok swojego folderu (`.appupdater\staging`).
+2. Uruchamia skrypt `selfupdate.ps1` i się zamyka.
+3. Skrypt czeka na zamknięcie programu, przenosi stary folder do `.appupdater\backup`, wstawia nowy i uruchamia nową wersję.
+   W razie błędu przywraca starą wersję i pokazuje komunikat. Przebieg zapisuje w `.appupdater\selfupdate.log`.
+
+Skrypt jest uruchamiany przez WMI (`Win32_Process.Create`). Launcher z `jpackage` trzyma aplikację w obiekcie
+zadania (job object), który zabija procesy potomne przy zamknięciu programu, więc zwykły proces potomny zginąłby razem z nim.
+
+Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie przy uruchomieniu z IDE.
+
+### Uruchomienie podczas programowania
+
+```bat
+mvnw.cmd javafx:run     REM uruchomienie aplikacji
+mvnw.cmd test           REM testy jednostkowe
+```
+
+## Struktura projektu
+
+```
+├── deploy.bat                          budowanie .exe i paczki zip, podbijanie wersji
+├── packaging/
+│   ├── AppUpdater.ico                  ikona pliku .exe
+│   └── version.ps1                     odczyt i zmiana wersji w pom.xml
+├── docs/prompt-dla-agenta.md           polecenie dostosowujące inne aplikacje
+├── skrypty/
+│   ├── pi/                             konfiguracja serwera (SFTP, nginx, index.json)
+│   └── ikona/GenerujIkone.java         generator ikony
+└── src/main/java/com/timeron/appupdater/
+    ├── AppUpdaterApplication.java      start JavaFX
+    ├── MainController.java             okno główne
+    ├── SettingsDialog.java             okno ustawień
+    └── core/                           logika bez interfejsu
+        ├── LocalAppScanner.java        wykrywanie aplikacji i wersji w folderze
+        ├── UpdateServerClient.java     pobieranie index.json i paczek (HTTP, SHA-256)
+        ├── AppInstaller.java           instalacja, podmiana, kopia zapasowa
+        ├── SelfUpdater.java            samoaktualizacja AppUpdatera
+        ├── AppStatus.java              porównanie wersji lokalnych i na serwerze
+        ├── Version.java                numer wersji i porównywanie
+        └── Json.java                   minimalny parser JSON
+```
+
+Technologie: Java 21, JavaFX 21, Maven. Poza JavaFX projekt nie ma zależności: HTTP, SHA-256, zip i JSON obsługuje sam JDK.
+Serwer: Raspberry Pi OS, OpenSSH, nginx, Python 3.
