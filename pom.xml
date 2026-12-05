@@ -6,7 +6,8 @@
 
     <groupId>com.timeron</groupId>
     <artifactId>AppUpdater</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <!-- Wersja wydania: tylko liczby X.Y.Z (wymóg jpackage). Podnieś przed każdym deploy.bat. -->
+    <version>1.0.0</version>
     <name>AppUpdater</name>
 
     <properties>

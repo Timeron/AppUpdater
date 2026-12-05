@@ -1,3 +1,6 @@
 # Skrypty powłoki muszą mieć końce linii LF, inaczej bash na Raspberry Pi ich nie uruchomi
 *.sh text eol=lf
 *.py text eol=lf
+# Skrypty Windows muszą mieć CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
