@@ -13,19 +13,32 @@
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.Pane?>
+<?import javafx.scene.layout.VBox?>
 
 <BorderPane xmlns:fx="http://javafx.com/fxml"
             fx:controller="com.timeron.appupdater.MainController">
     <top>
-        <ToolBar>
-            <Button fx:id="checkButton" text="Sprawdź aktualizacje" onAction="#onCheck" defaultButton="true"/>
-            <Separator/>
-            <Button fx:id="updateSelectedButton" text="Aktualizuj zaznaczoną" onAction="#onUpdateSelected"/>
-            <Button fx:id="updateAllButton" text="Aktualizuj wszystkie" onAction="#onUpdateAll"/>
-            <Button fx:id="restoreButton" text="Przywróć poprzednią wersję" onAction="#onRestore"/>
-            <Pane HBox.hgrow="ALWAYS"/>
-            <Button fx:id="settingsButton" text="Ustawienia" onAction="#onSettings"/>
-        </ToolBar>
+        <VBox>
+            <ToolBar>
+                <Button fx:id="checkButton" text="Sprawdź aktualizacje" onAction="#onCheck" defaultButton="true"/>
+                <Separator/>
+                <Button fx:id="updateSelectedButton" text="Aktualizuj zaznaczoną" onAction="#onUpdateSelected"/>
+                <Button fx:id="updateAllButton" text="Aktualizuj wszystkie" onAction="#onUpdateAll"/>
+                <Button fx:id="restoreButton" text="Przywróć poprzednią wersję" onAction="#onRestore"/>
+                <Pane HBox.hgrow="ALWAYS"/>
+                <Button fx:id="settingsButton" text="Ustawienia" onAction="#onSettings"/>
+                <Button text="O programie" onAction="#onAbout"/>
+            </ToolBar>
+            <!-- pasek widoczny, gdy na serwerze jest nowsza wersja samego AppUpdatera -->
+            <HBox fx:id="selfUpdateBar" spacing="12" alignment="CENTER_LEFT" visible="false" managed="false"
+                  style="-fx-background-color: #fff4d6; -fx-border-color: #f0c36d; -fx-border-width: 0 0 1 0;">
+                <padding>
+                    <Insets top="6" right="10" bottom="6" left="10"/>
+                </padding>
+                <Label fx:id="selfUpdateLabel" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+                <Button fx:id="selfUpdateButton" text="Zaktualizuj AppUpdatera" onAction="#onSelfUpdate"/>
+            </HBox>
+        </VBox>
     </top>
     <center>
         <SplitPane orientation="VERTICAL" dividerPositions="0.72">

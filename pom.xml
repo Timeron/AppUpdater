@@ -6,7 +6,7 @@
 
     <groupId>com.timeron</groupId>
     <artifactId>AppUpdater</artifactId>
-    <!-- Wersja wydania: tylko liczby X.Y.Z (wymóg jpackage). Podnieś przed każdym deploy.bat. -->
+    <!-- Wersja wydania: tylko liczby X.Y.Z (wymóg jpackage). Zmieniaj przez: deploy.bat patch|minor|major|X.Y.Z -->
     <version>1.0.0</version>
     <name>AppUpdater</name>
 
@@ -42,6 +42,23 @@
     </dependencies>
 
     <build>
+        <resources>
+            <!-- version.properties dostaje wersję z pom.xml; pozostałe zasoby bez zmian -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>**/version.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>**/version.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

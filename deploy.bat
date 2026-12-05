@@ -3,9 +3,16 @@ rem ===========================================================================
 rem  deploy.bat - buduje AppUpdater jako aplikacje Windows (.exe) w paczce .zip
 rem ===========================================================================
 rem
+rem  Uzycie:
+rem    deploy.bat            buduje biezaca wersje z pom.xml
+rem    deploy.bat patch      podnosi wersje 1.2.3 -> 1.2.4 i buduje
+rem    deploy.bat minor      podnosi wersje 1.2.3 -> 1.3.0 i buduje
+rem    deploy.bat major      podnosi wersje 1.2.3 -> 2.0.0 i buduje
+rem    deploy.bat 1.5.0      ustawia wersje 1.5.0 (musi byc wyzsza) i buduje
+rem
 rem  Wynik (X.Y.Z = wersja z pom.xml):
 rem    target\release\AppUpdater\                 - gotowy folder aplikacji
-rem        AppUpdater-X.Y.Z.exe                   - plik uruchomieniowy
+rem        AppUpdater-X.Y.Z.exe                   - plik uruchomieniowy (z ikona)
 rem        app\, runtime\                         - aplikacja + wbudowana Java
 rem        appupdater.properties                  - opis dla AppUpdatera
 rem    target\release\AppUpdater-X.Y.Z.zip        - paczka do rozpakowania
@@ -14,12 +21,12 @@ rem  Zip zawiera folder AppUpdater\ - rozpakuj go np. do C:\Aplikacje\
 rem  i uruchom AppUpdater-X.Y.Z.exe. Na docelowym komputerze NIE trzeba
 rem  instalowac Javy (jest wbudowana w folder runtime\).
 rem
+rem  Publikacja: wgraj zip przez SFTP do /files/AppUpdater/. Zainstalowane
+rem  AppUpdatery zobacza nowa wersje i zaktualizuja sie same.
+rem
 rem  Wymagania (tylko na komputerze, na ktorym budujesz):
 rem    - JDK 21+ z jpackage (JAVA_HOME albo jpackage w PATH)
 rem    - Windows 10/11 (tar.exe do tworzenia zip)
-rem
-rem  Nowe wydanie: podnies <version> w pom.xml (tylko liczby X.Y.Z),
-rem  uruchom deploy.bat, wgraj zip na serwer do /files/AppUpdater/.
 rem ===========================================================================
 
 setlocal EnableExtensions
@@ -28,9 +35,16 @@ cd /d "%~dp0"
 set "APP_NAME=AppUpdater"
 set "MAIN_MODULE=com.timeron.appupdater/com.timeron.appupdater.Launcher"
 set "RELEASE_DIR=target\release"
+set "ICON=packaging\AppUpdater.ico"
+set "VERSION_PS1=%~dp0packaging\version.ps1"
 set "TAR=%SystemRoot%\System32\tar.exe"
+set "BUMP=%~1"
 
-rem --- jpackage -------------------------------------------------------------
+if /i "%BUMP%"=="/?" goto :usage
+if /i "%BUMP%"=="-h" goto :usage
+if /i "%BUMP%"=="help" goto :usage
+
+rem --- narzedzia ------------------------------------------------------------
 set "JPACKAGE=jpackage"
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\jpackage.exe" set "JPACKAGE=%JAVA_HOME%\bin\jpackage.exe"
 "%JPACKAGE%" --version >nul 2>&1
@@ -42,10 +56,21 @@ if not exist "%TAR%" (
     echo [BLAD] Nie znaleziono %TAR% ^(wymagany Windows 10 lub nowszy^).
     goto :fail
 )
+if not exist "%ICON%" (
+    echo [BLAD] Brak ikony %ICON%. Wygeneruj ja: java skrypty\ikona\GenerujIkone.java
+    goto :fail
+)
 
-rem --- wersja z pom.xml -----------------------------------------------------
+rem --- wersja ---------------------------------------------------------------
+if "%BUMP%"=="" goto :read_version
+echo Zmiana wersji w pom.xml: %BUMP%
+powershell -NoProfile -ExecutionPolicy Bypass -File "%VERSION_PS1%" -Bump "%BUMP%" >nul
+if errorlevel 1 goto :fail
+set "BUMPED=1"
+
+:read_version
 set "VERSION="
-for /f "usebackq delims=" %%v in (`powershell -NoProfile -Command "([xml](Get-Content -Raw 'pom.xml')).project.version"`) do set "VERSION=%%v"
+for /f "usebackq delims=" %%v in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%VERSION_PS1%"`) do set "VERSION=%%v"
 if not defined VERSION (
     echo [BLAD] Nie udalo sie odczytac wersji z pom.xml.
     goto :fail
@@ -67,7 +92,7 @@ if errorlevel 1 (
     goto :fail
 )
 
-rem --- 2. jpackage: .exe + wbudowana Java -----------------------------------
+rem --- 2. jpackage: .exe + wbudowana Java + ikona ---------------------------
 echo.
 echo [2/4] Tworzenie aplikacji .exe (jpackage)...
 "%JPACKAGE%" --type app-image ^
@@ -75,6 +100,7 @@ echo [2/4] Tworzenie aplikacji .exe (jpackage)...
     --app-version "%VERSION%" ^
     --vendor "Timeron" ^
     --description "AppUpdater - aktualizacja aplikacji z serwera" ^
+    --icon "%ICON%" ^
     --module-path "target\%APP_NAME%-%VERSION%.jar;target\libs" ^
     --module "%MAIN_MODULE%" ^
     --dest "target\jpackage"
@@ -116,12 +142,22 @@ echo    Folder: %CD%\%RELEASE_DIR%\%APP_NAME%\%EXE_NAME%.exe
 echo    Paczka: %CD%\%RELEASE_DIR%\%EXE_NAME%.zip
 echo.
 echo  Publikacja: wgraj zip przez SFTP do /files/%APP_NAME%/
+if defined BUMPED echo  Pamietaj o commicie zmiany wersji w pom.xml.
 echo ===========================================================================
+endlocal
+exit /b 0
+
+:usage
+echo Uzycie: deploy.bat [patch ^| minor ^| major ^| X.Y.Z]
+echo   bez parametru - buduje biezaca wersje z pom.xml
+echo   patch/minor/major - podnosi odpowiednia czesc wersji i buduje
+echo   X.Y.Z - ustawia podana wersje (wyzsza niz obecna) i buduje
 endlocal
 exit /b 0
 
 :fail
 echo.
 echo Przerwano.
+if defined BUMPED echo Uwaga: wersja w pom.xml zostala juz zmieniona na %VERSION%.
 endlocal
 exit /b 1

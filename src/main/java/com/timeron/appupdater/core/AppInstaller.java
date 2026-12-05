@@ -158,8 +158,8 @@ public final class AppInstaller {
         Path folder = app.folder().toAbsolutePath().normalize();
         Optional<Path> self = ProcessHandle.current().info().command().map(Paths::get);
         if (self.isPresent() && isInside(self.get(), folder)) {
-            throw new IOException("AppUpdater nie może zaktualizować samego siebie (" + app.name()
-                    + "). Zrób to ręcznie.");
+            throw new IOException("Tej operacji nie można wykonać na działającym AppUpdaterze (" + app.name()
+                    + "). Do aktualizacji użyj przycisku \"Zaktualizuj AppUpdatera\".");
         }
         List<String> running = new ArrayList<>();
         ProcessHandle.allProcesses().forEach(p -> p.info().command().ifPresent(cmd -> {

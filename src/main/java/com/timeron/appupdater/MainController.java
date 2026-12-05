@@ -1,7 +1,11 @@
 package com.timeron.appupdater;
 
 import com.timeron.appupdater.core.AppConfig;
+import com.timeron.appupdater.core.AppInfo;
 import com.timeron.appupdater.core.AppInstaller;
+import com.timeron.appupdater.core.SelfUpdater;
+import javafx.application.Platform;
+import javafx.scene.layout.HBox;
 import com.timeron.appupdater.core.AppStatus;
 import com.timeron.appupdater.core.LocalApp;
 import com.timeron.appupdater.core.LocalAppScanner;
@@ -57,6 +61,14 @@ public class MainController {
     @FXML private TextArea detailsArea;
     @FXML private ProgressBar progressBar;
     @FXML private Label statusLabel;
+    @FXML private HBox selfUpdateBar;
+    @FXML private Label selfUpdateLabel;
+    @FXML private Button selfUpdateButton;
+
+    /** {@code null}, gdy AppUpdater nie działa jako spakowany .exe (np. z IDE). */
+    private final SelfUpdater selfUpdater = SelfUpdater.detect().orElse(null);
+    /** Nowsza wersja AppUpdatera na serwerze albo {@code null}. */
+    private RemoteApp selfRemote;
 
     private final ObservableList<AppStatus> rows = FXCollections.observableArrayList();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
@@ -70,7 +82,8 @@ public class MainController {
     @FXML
     private void initialize() {
         table.setItems(rows);
-        nameColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().name()));
+        nameColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
+                c.getValue().name() + (isSelf(c.getValue()) ? "  (ten program)" : "")));
         folderColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
                 c.getValue().local() == null ? "" : c.getValue().local().folder().getFileName().toString()));
         localVersionColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
@@ -108,7 +121,8 @@ public class MainController {
             return s == null || !s.canInstall();
         }, table.getSelectionModel().selectedItemProperty())));
         updateAllButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
-                () -> rows.stream().noneMatch(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE), rows)));
+                () -> updatableRows().isEmpty(), rows)));
+        selfUpdateButton.disableProperty().bind(busy);
         restoreButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
                 () -> selectedBackup.get().isEmpty(), selectedBackup)));
     }
@@ -151,6 +165,7 @@ public class MainController {
         runTask(task, result -> {
             if (result.remote() != null) {
                 lastRemote = result.remote();
+                showSelfUpdateBar();
             }
             setRows(AppStatus.compare(result.locals(), lastRemote));
             if (result.error() != null) {
@@ -168,14 +183,45 @@ public class MainController {
     @FXML
     private void onUpdateSelected() {
         AppStatus selected = table.getSelectionModel().getSelectedItem();
-        if (selected != null && selected.canInstall()) {
+        if (selected == null || !selected.canInstall()) {
+            return;
+        }
+        if (isSelf(selected)) {
+            selfUpdate(selected.remote());
+        } else {
             update(List.of(selected));
         }
     }
 
     @FXML
     private void onUpdateAll() {
-        update(rows.stream().filter(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE).toList());
+        update(updatableRows());
+    }
+
+    @FXML
+    private void onSelfUpdate() {
+        if (selfRemote != null) {
+            selfUpdate(selfRemote);
+        }
+    }
+
+    @FXML
+    private void onAbout() {
+        String location = selfUpdater != null
+                ? selfUpdater.appDir().toString()
+                : "uruchomiono spoza pliku .exe (IDE / Maven)";
+        String content = "Wersja: " + AppInfo.version() + "\n"
+                + "Folder programu: " + location + "\n"
+                + "Java: " + System.getProperty("java.version") + "\n\n"
+                + "Ustawienia: " + AppConfig.configFile() + "\n"
+                + "Serwer: " + config.getServerUrl() + "\n"
+                + "Folder z aplikacjami: " + (config.getAppsDir() == null ? "—" : config.getAppsDir());
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, content, ButtonType.OK);
+        alert.initOwner(stage);
+        alert.setTitle("O programie");
+        alert.setHeaderText(AppInfo.NAME + " " + AppInfo.version());
+        alert.getDialogPane().setMinWidth(520);
+        alert.showAndWait();
     }
 
     @FXML
@@ -212,6 +258,84 @@ public class MainController {
     }
 
     // ------------------------------------------------------------------ logika
+
+    /** Aplikacje do „Aktualizuj wszystkie” - bez samego AppUpdatera (ma osobną ścieżkę). */
+    private List<AppStatus> updatableRows() {
+        return rows.stream()
+                .filter(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE && !isSelf(s))
+                .toList();
+    }
+
+    private boolean isSelf(AppStatus s) {
+        return selfUpdater != null && s.local() != null && selfUpdater.isAppDir(s.local().folder());
+    }
+
+    private void showSelfUpdateBar() {
+        selfRemote = lastRemote.stream()
+                .filter(r -> r.name().equalsIgnoreCase(AppInfo.NAME))
+                .filter(r -> r.version().isNewerThan(AppInfo.version()))
+                .findFirst()
+                .orElse(null);
+        boolean show = selfRemote != null;
+        selfUpdateBar.setVisible(show);
+        selfUpdateBar.setManaged(show);
+        if (!show) {
+            return;
+        }
+        String text = "Dostępna nowa wersja AppUpdatera: " + selfRemote.version()
+                + " (masz " + AppInfo.version() + ").";
+        if (selfUpdater == null) {
+            text += " Program uruchomiono spoza pliku .exe - zaktualizuj go ręcznie.";
+        }
+        selfUpdateLabel.setText(text);
+        selfUpdateButton.setVisible(selfUpdater != null);
+        selfUpdateButton.setManaged(selfUpdater != null);
+    }
+
+    private void selfUpdate(RemoteApp remote) {
+        if (selfUpdater == null) {
+            showError("Samoaktualizacja niedostępna",
+                    "AppUpdater uruchomiono spoza pliku .exe (np. z IDE). Zaktualizuj go ręcznie.");
+            return;
+        }
+        if (!confirm("Zaktualizować AppUpdatera do wersji " + remote.version() + "?",
+                "Obecna wersja: " + AppInfo.version() + "\n\n"
+                        + "AppUpdater zamknie się, podmieni pliki i uruchomi ponownie.\n"
+                        + "Poprzednia wersja zostanie zachowana jako kopia zapasowa.")) {
+            return;
+        }
+        UpdateServerClient client = new UpdateServerClient(config.getServerUrl());
+        Task<SelfUpdater.Prepared> task = new Task<>() {
+            @Override
+            protected SelfUpdater.Prepared call() throws Exception {
+                Path zip = selfUpdater.downloadDir().resolve(remote.fileName());
+                try {
+                    updateMessage("Pobieranie " + remote.fileName() + "…");
+                    client.download(remote, zip, (done, total) -> {
+                        if (total > 0) {
+                            updateProgress(done, total);
+                            updateMessage("Pobieranie AppUpdatera " + (done * 100 / total) + "%");
+                        }
+                    });
+                    updateProgress(-1, 1);
+                    updateMessage("Rozpakowywanie…");
+                    return selfUpdater.prepare(zip);
+                } finally {
+                    Files.deleteIfExists(zip);
+                }
+            }
+        };
+        runTask(task, prepared -> {
+            try {
+                selfUpdater.launch(prepared, ProcessHandle.current().pid());
+            } catch (IOException e) {
+                showError("Nie udało się uruchomić aktualizacji", describe(e));
+                return;
+            }
+            Platform.exit();
+            System.exit(0);
+        });
+    }
 
     private void update(List<AppStatus> toUpdate) {
         if (toUpdate.isEmpty()) {
