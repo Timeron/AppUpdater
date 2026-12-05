@@ -22,8 +22,9 @@ i na żądanie podmienia programy na nowsze.
 - **Kopia zapasowa:** poprzednia wersja każdej aplikacji jest zachowywana. Przycisk „Przywróć poprzednią wersję” cofa aktualizację.
 - **Samoaktualizacja:** jeśli na serwerze jest nowsza wersja AppUpdatera, program pokazuje pasek z przyciskiem
   „Zaktualizuj AppUpdatera”. Po kliknięciu sam się podmienia i uruchamia ponownie.
-- **Ustawienia na każdym komputerze osobno:** folder z aplikacjami i adres serwera są zapisywane w
+- **Ustawienia na każdym komputerze osobno:** folder z aplikacjami, adres serwera i motyw są zapisywane w
   `%APPDATA%\AppUpdater\config.properties`.
+- **Motyw ciemny (domyślny) lub jasny:** wybór w oknie Ustawień. Na Windows 10/11 ciemny jest też pasek tytułu okna.
 
 ## Architektura
 
@@ -102,7 +103,7 @@ Gotowe polecenie dla agenta AI, który dostosuje do tych zasad inny projekt:
 
 ## Budowanie i wersje AppUpdatera
 
-Wymagania: JDK 21+ (z `jpackage`), Windows 10/11.
+Wymagania: JDK 22+ (z `jpackage`), Windows 10/11.
 
 | Polecenie | Działanie |
 |---|---|
@@ -167,5 +168,5 @@ mvnw.cmd test           REM testy jednostkowe
         └── Json.java                   minimalny parser JSON
 ```
 
-Technologie: Java 21, JavaFX 21, Maven. Poza JavaFX projekt nie ma zależności: HTTP, SHA-256, zip i JSON obsługuje sam JDK.
+Technologie: Java 22, JavaFX 21, Maven. Poza JavaFX projekt nie ma zależności: HTTP, SHA-256, zip i JSON obsługuje sam JDK.
 Serwer: Raspberry Pi OS, OpenSSH, nginx, Python 3.

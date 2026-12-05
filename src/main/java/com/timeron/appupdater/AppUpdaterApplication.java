@@ -21,6 +21,7 @@ public class AppUpdaterApplication extends Application {
         FXMLLoader loader = new FXMLLoader(AppUpdaterApplication.class.getResource("main-view.fxml"));
         Scene scene = new Scene(loader.load(), 980, 620);
         MainController controller = loader.getController();
+        Theme.installTitleBarHook();
 
         stage.setTitle(AppInfo.NAME + " " + AppInfo.version());
         addIcons(stage);

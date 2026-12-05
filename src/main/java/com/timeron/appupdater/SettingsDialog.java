@@ -9,6 +9,7 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
@@ -30,6 +31,7 @@ final class SettingsDialog extends Dialog<Boolean> {
     private final TextField appsDirField = new TextField();
     private final TextField serverUrlField = new TextField();
     private final Label testResult = new Label();
+    private final ComboBox<Theme> themeBox = new ComboBox<>();
 
     SettingsDialog(Window owner, AppConfig config) {
         initOwner(owner);
@@ -48,6 +50,11 @@ final class SettingsDialog extends Dialog<Boolean> {
         Button test = new Button("Testuj połączenie");
         test.setOnAction(e -> testConnection(test));
 
+        themeBox.getItems().setAll(Theme.values());
+        themeBox.setValue(Theme.fromId(config.getTheme()));
+        // podgląd motywu od razu w tym oknie
+        themeBox.valueProperty().addListener((obs, old, theme) -> theme.applyTo(this));
+
         GridPane grid = new GridPane();
         grid.setHgap(8);
         grid.setVgap(10);
@@ -57,7 +64,8 @@ final class SettingsDialog extends Dialog<Boolean> {
         grid.getColumnConstraints().addAll(new ColumnConstraints(), grow, new ColumnConstraints());
         grid.addRow(0, new Label("Folder z aplikacjami:"), appsDirField, browse);
         grid.addRow(1, new Label("Adres serwera:"), serverUrlField, test);
-        grid.add(testResult, 1, 2, 2, 1);
+        grid.addRow(2, new Label("Motyw:"), themeBox);
+        grid.add(testResult, 1, 3, 2, 1);
         appsDirField.setPrefColumnCount(36);
 
         getDialogPane().setContent(grid);
@@ -67,8 +75,7 @@ final class SettingsDialog extends Dialog<Boolean> {
         ok.addEventFilter(ActionEvent.ACTION, event -> {
             String error = validate();
             if (error != null) {
-                testResult.setText(error);
-                testResult.setStyle("-fx-text-fill: #c0392b;");
+                showMessage(error, "message-error");
                 event.consume();
             }
         });
@@ -79,8 +86,18 @@ final class SettingsDialog extends Dialog<Boolean> {
             }
             config.setAppsDir(Paths.get(appsDirField.getText().trim()));
             config.setServerUrl(serverUrlField.getText().trim());
+            config.setTheme(themeBox.getValue().id());
             return true;
         });
+    }
+
+    /** @param styleClass {@code message-ok}, {@code message-error} albo {@code null} (zwykły tekst) */
+    private void showMessage(String text, String styleClass) {
+        testResult.getStyleClass().removeAll("message-ok", "message-error");
+        if (styleClass != null) {
+            testResult.getStyleClass().add(styleClass);
+        }
+        testResult.setText(text);
     }
 
     private String validate() {
@@ -122,8 +139,7 @@ final class SettingsDialog extends Dialog<Boolean> {
 
     private void testConnection(Button button) {
         String url = serverUrlField.getText();
-        testResult.setStyle("");
-        testResult.setText("Łączenie z " + url + "…");
+        showMessage("Łączenie z " + url + "…", null);
         button.setDisable(true);
         Task<List<RemoteApp>> task = new Task<>() {
             @Override
@@ -133,13 +149,11 @@ final class SettingsDialog extends Dialog<Boolean> {
         };
         task.setOnSucceeded(e -> {
             button.setDisable(false);
-            testResult.setStyle("-fx-text-fill: #1e8449;");
-            testResult.setText("Połączenie OK. Aplikacji na serwerze: " + task.getValue().size());
+            showMessage("Połączenie OK. Aplikacji na serwerze: " + task.getValue().size(), "message-ok");
         });
         task.setOnFailed(e -> {
             button.setDisable(false);
-            testResult.setStyle("-fx-text-fill: #c0392b;");
-            testResult.setText("Błąd: " + MainController.describe(task.getException()));
+            showMessage("Błąd: " + MainController.describe(task.getException()), "message-error");
         });
         Thread thread = new Thread(task, "appupdater-test-connection");
         thread.setDaemon(true);

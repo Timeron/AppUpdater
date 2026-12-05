@@ -7,7 +7,7 @@
     <groupId>com.timeron</groupId>
     <artifactId>AppUpdater</artifactId>
     <!-- Wersja wydania: tylko liczby X.Y.Z (wymóg jpackage). Zmieniaj przez: deploy.bat patch|minor|major|X.Y.Z -->
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>AppUpdater</name>
 
     <properties>
@@ -65,7 +65,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <release>21</release>
+                    <release>22</release>
                 </configuration>
             </plugin>
             <plugin>
@@ -83,6 +83,9 @@
                         <id>default-cli</id>
                         <configuration>
                             <mainClass>com.timeron.appupdater/com.timeron.appupdater.AppUpdaterApplication</mainClass>
+                            <options>
+                                <option>--enable-native-access=com.timeron.appupdater</option>
+                            </options>
                             <launcher>app</launcher>
                             <jlinkZipName>app</jlinkZipName>
                             <jlinkImageName>app</jlinkImageName>

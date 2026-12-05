@@ -1,0 +1,35 @@
+/*
+ * Style wspólne dla obu motywów. Motyw jasny = Modena + ten plik,
+ * motyw ciemny = Modena + ten plik + dark.css (nadpisuje kolory).
+ */
+
+/* --- statusy w tabeli --- */
+.status-update { -fx-text-fill: #c0570a; -fx-font-weight: bold; }
+.status-ok     { -fx-text-fill: #1e8449; }
+.status-new    { -fx-text-fill: #2471a3; }
+.status-warn   { -fx-text-fill: #9a7d0a; }
+.status-muted  { -fx-text-fill: #7f8c8d; }
+
+/* w zaznaczonym wierszu tekst w kolorze zaznaczenia (czytelny na tle akcentu) */
+.table-row-cell:selected .status-cell {
+    -fx-text-fill: -fx-selection-bar-text;
+}
+
+/* --- pasek "dostępna nowa wersja AppUpdatera" --- */
+.self-update-bar {
+    -fx-background-color: #fff4d6;
+    -fx-border-color: #f0c36d;
+    -fx-border-width: 0 0 1 0;
+}
+.self-update-bar .label {
+    -fx-text-fill: #5c4400;
+}
+
+/* --- komunikaty (np. test połączenia) --- */
+.message-ok    { -fx-text-fill: #1e8449; }
+.message-error { -fx-text-fill: #c0392b; }
+
+/* --- szczegóły aplikacji: czcionka o stałej szerokości (wyrównane kolumny) --- */
+.details {
+    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+}

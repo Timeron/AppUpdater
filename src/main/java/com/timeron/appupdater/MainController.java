@@ -70,6 +70,9 @@ public class MainController {
     /** Nowsza wersja AppUpdatera na serwerze albo {@code null}. */
     private RemoteApp selfRemote;
 
+    private static final List<String> STATUS_STYLE_CLASSES =
+            List.of("status-update", "status-ok", "status-new", "status-warn", "status-muted");
+
     private final ObservableList<AppStatus> rows = FXCollections.observableArrayList();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
     /** Ostatnia lista z serwera; {@code null} = serwer jeszcze nie był sprawdzany. */
@@ -93,21 +96,26 @@ public class MainController {
                 c.getValue().remote() == null ? "—" : c.getValue().remote().version().toString()));
         statusColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().state()));
         statusColumn.setCellFactory(col -> new TableCell<>() {
+            {
+                getStyleClass().add("status-cell");
+            }
+
             @Override
             protected void updateItem(AppStatus.State state, boolean empty) {
                 super.updateItem(state, empty);
+                getStyleClass().removeAll(STATUS_STYLE_CLASSES);
                 if (empty || state == null) {
                     setText(null);
-                    setStyle("");
                     return;
                 }
                 setText(state.label());
-                setStyle(switch (state) {
-                    case UPDATE_AVAILABLE -> "-fx-text-fill: #d35400; -fx-font-weight: bold;";
-                    case UP_TO_DATE -> "-fx-text-fill: #1e8449;";
-                    case NOT_INSTALLED -> "-fx-text-fill: #2471a3;";
-                    case UNKNOWN_VERSION, LOCAL_NEWER -> "-fx-text-fill: #b7950b;";
-                    default -> "-fx-text-fill: #7f8c8d;";
+                // kolory w css/app.css i css/dark.css
+                getStyleClass().add(switch (state) {
+                    case UPDATE_AVAILABLE -> "status-update";
+                    case UP_TO_DATE -> "status-ok";
+                    case NOT_INSTALLED -> "status-new";
+                    case UNKNOWN_VERSION, LOCAL_NEWER -> "status-warn";
+                    default -> "status-muted";
                 });
             }
         });
@@ -130,6 +138,11 @@ public class MainController {
     void init(Stage stage, AppConfig config) {
         this.stage = stage;
         this.config = config;
+        theme().applyTo(stage.getScene());
+    }
+
+    private Theme theme() {
+        return Theme.fromId(config.getTheme());
     }
 
     void onStartup() {
@@ -221,6 +234,7 @@ public class MainController {
         alert.setTitle("O programie");
         alert.setHeaderText(AppInfo.NAME + " " + AppInfo.version());
         alert.getDialogPane().setMinWidth(520);
+        theme().applyTo(alert);
         alert.showAndWait();
     }
 
@@ -499,8 +513,11 @@ public class MainController {
     }
 
     private boolean openSettings() {
-        boolean saved = new SettingsDialog(stage, config).showAndWait().orElse(false);
+        SettingsDialog dialog = new SettingsDialog(stage, config);
+        theme().applyTo(dialog);
+        boolean saved = dialog.showAndWait().orElse(false);
         if (saved) {
+            theme().applyTo(stage.getScene());
             try {
                 config.save();
             } catch (IOException e) {
@@ -515,6 +532,7 @@ public class MainController {
         alert.initOwner(stage);
         alert.setTitle("Potwierdzenie");
         alert.setHeaderText(header);
+        theme().applyTo(alert);
         return alert.showAndWait().filter(b -> b == ButtonType.OK).isPresent();
     }
 
@@ -524,6 +542,7 @@ public class MainController {
         alert.setTitle("Błąd");
         alert.setHeaderText(header);
         alert.getDialogPane().setMinWidth(520);
+        theme().applyTo(alert);
         alert.showAndWait();
     }
 

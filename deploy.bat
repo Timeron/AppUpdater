@@ -25,7 +25,7 @@ rem  Publikacja: wgraj zip przez SFTP do /files/AppUpdater/. Zainstalowane
 rem  AppUpdatery zobacza nowa wersje i zaktualizuja sie same.
 rem
 rem  Wymagania (tylko na komputerze, na ktorym budujesz):
-rem    - JDK 21+ z jpackage (JAVA_HOME albo jpackage w PATH)
+rem    - JDK 22+ z jpackage (JAVA_HOME albo jpackage w PATH)
 rem    - Windows 10/11 (tar.exe do tworzenia zip)
 rem ===========================================================================
 
@@ -49,7 +49,7 @@ set "JPACKAGE=jpackage"
 if defined JAVA_HOME if exist "%JAVA_HOME%\bin\jpackage.exe" set "JPACKAGE=%JAVA_HOME%\bin\jpackage.exe"
 "%JPACKAGE%" --version >nul 2>&1
 if errorlevel 1 (
-    echo [BLAD] Nie znaleziono jpackage. Zainstaluj JDK 21+ i ustaw JAVA_HOME.
+    echo [BLAD] Nie znaleziono jpackage. Zainstaluj JDK 22+ i ustaw JAVA_HOME.
     goto :fail
 )
 if not exist "%TAR%" (
@@ -101,6 +101,7 @@ echo [2/4] Tworzenie aplikacji .exe (jpackage)...
     --vendor "Timeron" ^
     --description "AppUpdater - aktualizacja aplikacji z serwera" ^
     --icon "%ICON%" ^
+    --java-options "--enable-native-access=com.timeron.appupdater" ^
     --module-path "target\%APP_NAME%-%VERSION%.jar;target\libs" ^
     --module "%MAIN_MODULE%" ^
     --dest "target\jpackage"

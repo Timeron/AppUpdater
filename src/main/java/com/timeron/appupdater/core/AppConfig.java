@@ -19,6 +19,10 @@ public final class AppConfig {
 
     private Path appsDir;
     private String serverUrl = DEFAULT_SERVER_URL;
+    /** Identyfikator motywu: {@code dark} (domyślny) albo {@code light}. */
+    private String theme = DEFAULT_THEME;
+
+    public static final String DEFAULT_THEME = "dark";
 
     public static Path configFile() {
         String appData = System.getenv("APPDATA");
@@ -40,6 +44,7 @@ public final class AppConfig {
                     config.appsDir = Paths.get(dir.trim());
                 }
                 config.serverUrl = props.getProperty("serverUrl", DEFAULT_SERVER_URL).trim();
+                config.theme = props.getProperty("theme", DEFAULT_THEME).trim();
             } catch (IOException | RuntimeException e) {
                 System.err.println("Nie udało się wczytać ustawień " + file + ": " + e);
             }
@@ -55,6 +60,7 @@ public final class AppConfig {
             props.setProperty("appsDir", appsDir.toString());
         }
         props.setProperty("serverUrl", serverUrl == null ? "" : serverUrl);
+        props.setProperty("theme", theme == null ? DEFAULT_THEME : theme);
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             props.store(writer, "AppUpdater");
         }
@@ -78,5 +84,13 @@ public final class AppConfig {
 
     public void setServerUrl(String serverUrl) {
         this.serverUrl = serverUrl;
+    }
+
+    public String getTheme() {
+        return theme;
+    }
+
+    public void setTheme(String theme) {
+        this.theme = theme;
     }
 }

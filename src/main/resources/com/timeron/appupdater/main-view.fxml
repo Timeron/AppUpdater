@@ -31,7 +31,7 @@
             </ToolBar>
             <!-- pasek widoczny, gdy na serwerze jest nowsza wersja samego AppUpdatera -->
             <HBox fx:id="selfUpdateBar" spacing="12" alignment="CENTER_LEFT" visible="false" managed="false"
-                  style="-fx-background-color: #fff4d6; -fx-border-color: #f0c36d; -fx-border-width: 0 0 1 0;">
+                  styleClass="self-update-bar">
                 <padding>
                     <Insets top="6" right="10" bottom="6" left="10"/>
                 </padding>
@@ -54,7 +54,7 @@
                     <Label text="Brak aplikacji. Sprawdź ustawienia lub kliknij &quot;Sprawdź aktualizacje&quot;."/>
                 </placeholder>
             </TableView>
-            <TextArea fx:id="detailsArea" editable="false" wrapText="true"
+            <TextArea fx:id="detailsArea" editable="false" wrapText="true" styleClass="details"
                       promptText="Zaznacz aplikację, aby zobaczyć szczegóły."/>
         </SplitPane>
     </center>
