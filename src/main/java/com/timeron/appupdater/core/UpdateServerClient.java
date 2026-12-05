@@ -1,0 +1,164 @@
+package com.timeron.appupdater.core;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.math.BigDecimal;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Klient serwera aktualizacji (HTTP, tylko odczyt). Pobiera {@code index.json} i paczki zip,
+ * weryfikując rozmiar i sumę SHA-256.
+ */
+public final class UpdateServerClient {
+
+    public static final String INDEX_FILE = "index.json";
+
+    private final URI baseUri;
+    private final HttpClient http;
+
+    public UpdateServerClient(String serverUrl) {
+        this.baseUri = normalizeBaseUri(serverUrl);
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+    }
+
+    static URI normalizeBaseUri(String serverUrl) {
+        if (serverUrl == null || serverUrl.isBlank()) {
+            throw new IllegalArgumentException("Nie podano adresu serwera");
+        }
+        String url = serverUrl.trim();
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            throw new IllegalArgumentException("Adres serwera musi zaczynać się od http:// lub https://");
+        }
+        if (!url.endsWith("/")) {
+            url += "/";
+        }
+        return URI.create(url);
+    }
+
+    public List<RemoteApp> fetchIndex() throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(baseUri.resolve(INDEX_FILE))
+                .timeout(Duration.ofSeconds(20))
+                .header("Cache-Control", "no-cache")
+                .GET()
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() != 200) {
+            throw new IOException("Serwer zwrócił kod HTTP " + response.statusCode() + " dla " + request.uri());
+        }
+        return parseIndex(response.body());
+    }
+
+    /** Parsuje zawartość {@code index.json}. Wpisy z błędami są pomijane. */
+    public static List<RemoteApp> parseIndex(String json) {
+        Object root = Json.parse(json);
+        if (!(root instanceof Map<?, ?> rootMap) || !(rootMap.get("apps") instanceof List<?> apps)) {
+            throw new IllegalArgumentException("Niepoprawny index.json: brak listy \"apps\"");
+        }
+        List<RemoteApp> result = new ArrayList<>();
+        for (Object item : apps) {
+            if (!(item instanceof Map<?, ?> app)) {
+                continue;
+            }
+            String name = string(app, "name");
+            String file = string(app, "file");
+            String sha256 = string(app, "sha256");
+            Optional<Version> version = Version.tryParse(string(app, "version"));
+            if (name == null || file == null || sha256 == null || version.isEmpty()) {
+                continue;
+            }
+            long size = app.get("size") instanceof BigDecimal n ? n.longValue() : 0;
+            String notes = string(app, "notes");
+            result.add(new RemoteApp(name, version.get(), file, sha256, size, notes == null ? "" : notes));
+        }
+        return result;
+    }
+
+    /**
+     * Pobiera paczkę do pliku {@code target}. Po pobraniu sprawdza rozmiar i SHA-256;
+     * jeśli się nie zgadzają, usuwa plik i rzuca wyjątek.
+     */
+    public void download(RemoteApp app, Path target, ProgressListener listener) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder(resolveFile(app.file())).GET().build();
+        HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (response.statusCode() != 200) {
+            response.body().close();
+            throw new IOException("Serwer zwrócił kod HTTP " + response.statusCode() + " dla " + request.uri());
+        }
+        long total = app.size() > 0 ? app.size() : response.headers().firstValueAsLong("Content-Length").orElse(-1);
+        MessageDigest digest = sha256();
+        Files.createDirectories(target.getParent());
+        long done = 0;
+        try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(target)) {
+            byte[] buffer = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedIOException("Pobieranie przerwane");
+                }
+                out.write(buffer, 0, n);
+                digest.update(buffer, 0, n);
+                done += n;
+                listener.onProgress(done, total);
+            }
+        } catch (IOException e) {
+            Files.deleteIfExists(target);
+            throw e;
+        }
+        if (app.size() > 0 && done != app.size()) {
+            Files.deleteIfExists(target);
+            throw new IOException("Niepełne pobieranie " + app.fileName() + ": " + done + " z " + app.size() + " bajtów");
+        }
+        String actual = HexFormat.of().formatHex(digest.digest());
+        if (!actual.equalsIgnoreCase(app.sha256())) {
+            Files.deleteIfExists(target);
+            throw new IOException("Niezgodna suma kontrolna SHA-256 pliku " + app.fileName()
+                    + " (plik uszkodzony lub podmieniony)");
+        }
+    }
+
+    URI resolveFile(String file) {
+        StringBuilder path = new StringBuilder();
+        for (String segment : file.split("/")) {
+            if (segment.isEmpty() || segment.equals(".") || segment.equals("..")) {
+                throw new IllegalArgumentException("Niepoprawna ścieżka pliku w index.json: " + file);
+            }
+            if (!path.isEmpty()) {
+                path.append('/');
+            }
+            path.append(URLEncoder.encode(segment, StandardCharsets.UTF_8).replace("+", "%20"));
+        }
+        return baseUri.resolve(path.toString());
+    }
+
+    private static String string(Map<?, ?> map, String key) {
+        return map.get(key) instanceof String s && !s.isBlank() ? s : null;
+    }
+
+    private static MessageDigest sha256() {
+        try {
+            return MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+}

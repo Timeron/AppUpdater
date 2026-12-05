@@ -1,0 +1,437 @@
+package com.timeron.appupdater;
+
+import com.timeron.appupdater.core.AppConfig;
+import com.timeron.appupdater.core.AppInstaller;
+import com.timeron.appupdater.core.AppStatus;
+import com.timeron.appupdater.core.LocalApp;
+import com.timeron.appupdater.core.LocalAppScanner;
+import com.timeron.appupdater.core.RemoteApp;
+import com.timeron.appupdater.core.UpdateServerClient;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.binding.Bindings;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.concurrent.Task;
+import javafx.fxml.FXML;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
+import javafx.stage.Stage;
+
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.UnknownHostException;
+import java.net.http.HttpConnectTimeoutException;
+import java.net.http.HttpTimeoutException;
+import java.nio.channels.UnresolvedAddressException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Consumer;
+
+public class MainController {
+
+    @FXML private Button checkButton;
+    @FXML private Button updateSelectedButton;
+    @FXML private Button updateAllButton;
+    @FXML private Button restoreButton;
+    @FXML private Button settingsButton;
+    @FXML private TableView<AppStatus> table;
+    @FXML private TableColumn<AppStatus, String> nameColumn;
+    @FXML private TableColumn<AppStatus, String> folderColumn;
+    @FXML private TableColumn<AppStatus, String> localVersionColumn;
+    @FXML private TableColumn<AppStatus, String> remoteVersionColumn;
+    @FXML private TableColumn<AppStatus, AppStatus.State> statusColumn;
+    @FXML private TextArea detailsArea;
+    @FXML private ProgressBar progressBar;
+    @FXML private Label statusLabel;
+
+    private final ObservableList<AppStatus> rows = FXCollections.observableArrayList();
+    private final BooleanProperty busy = new SimpleBooleanProperty(false);
+    /** Ostatnia lista z serwera; {@code null} = serwer jeszcze nie był sprawdzany. */
+    private List<RemoteApp> lastRemote;
+    private final ObjectProperty<Optional<LocalApp>> selectedBackup = new SimpleObjectProperty<>(Optional.empty());
+
+    private Stage stage;
+    private AppConfig config;
+
+    @FXML
+    private void initialize() {
+        table.setItems(rows);
+        nameColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().name()));
+        folderColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
+                c.getValue().local() == null ? "" : c.getValue().local().folder().getFileName().toString()));
+        localVersionColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
+                c.getValue().local() == null || !c.getValue().local().hasVersion()
+                        ? "—" : c.getValue().local().version().toString()));
+        remoteVersionColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
+                c.getValue().remote() == null ? "—" : c.getValue().remote().version().toString()));
+        statusColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().state()));
+        statusColumn.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(AppStatus.State state, boolean empty) {
+                super.updateItem(state, empty);
+                if (empty || state == null) {
+                    setText(null);
+                    setStyle("");
+                    return;
+                }
+                setText(state.label());
+                setStyle(switch (state) {
+                    case UPDATE_AVAILABLE -> "-fx-text-fill: #d35400; -fx-font-weight: bold;";
+                    case UP_TO_DATE -> "-fx-text-fill: #1e8449;";
+                    case NOT_INSTALLED -> "-fx-text-fill: #2471a3;";
+                    case UNKNOWN_VERSION, LOCAL_NEWER -> "-fx-text-fill: #b7950b;";
+                    default -> "-fx-text-fill: #7f8c8d;";
+                });
+            }
+        });
+
+        table.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) -> showDetails(selected));
+
+        checkButton.disableProperty().bind(busy);
+        settingsButton.disableProperty().bind(busy);
+        updateSelectedButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(() -> {
+            AppStatus s = table.getSelectionModel().getSelectedItem();
+            return s == null || !s.canInstall();
+        }, table.getSelectionModel().selectedItemProperty())));
+        updateAllButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
+                () -> rows.stream().noneMatch(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE), rows)));
+        restoreButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
+                () -> selectedBackup.get().isEmpty(), selectedBackup)));
+    }
+
+    void init(Stage stage, AppConfig config) {
+        this.stage = stage;
+        this.config = config;
+    }
+
+    void onStartup() {
+        if (!config.isComplete() && !openSettings()) {
+            statusLabel.setText("Skonfiguruj folder z aplikacjami i adres serwera (Ustawienia).");
+            return;
+        }
+        scanLocal("Gotowe. Kliknij \"Sprawdź aktualizacje\", aby porównać z serwerem.");
+    }
+
+    // ------------------------------------------------------------------ akcje
+
+    @FXML
+    private void onCheck() {
+        if (!config.isComplete() && !openSettings()) {
+            return;
+        }
+        Path appsDir = config.getAppsDir();
+        String serverUrl = config.getServerUrl();
+        Task<CheckResult> task = new Task<>() {
+            @Override
+            protected CheckResult call() throws Exception {
+                updateMessage("Przeglądanie folderu " + appsDir + "…");
+                List<LocalApp> locals = new LocalAppScanner().scan(appsDir);
+                updateMessage("Pobieranie listy wersji z " + serverUrl + "…");
+                try {
+                    return new CheckResult(locals, new UpdateServerClient(serverUrl).fetchIndex(), null);
+                } catch (IOException | IllegalArgumentException e) {
+                    return new CheckResult(locals, null, e);
+                }
+            }
+        };
+        runTask(task, result -> {
+            if (result.remote() != null) {
+                lastRemote = result.remote();
+            }
+            setRows(AppStatus.compare(result.locals(), lastRemote));
+            if (result.error() != null) {
+                statusLabel.setText("Nie udało się połączyć z serwerem.");
+                showError("Błąd połączenia z serwerem", describe(result.error()));
+            } else {
+                long updates = rows.stream().filter(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE).count();
+                statusLabel.setText(updates == 0
+                        ? "Wszystkie aplikacje są aktualne."
+                        : "Dostępne aktualizacje: " + updates);
+            }
+        });
+    }
+
+    @FXML
+    private void onUpdateSelected() {
+        AppStatus selected = table.getSelectionModel().getSelectedItem();
+        if (selected != null && selected.canInstall()) {
+            update(List.of(selected));
+        }
+    }
+
+    @FXML
+    private void onUpdateAll() {
+        update(rows.stream().filter(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE).toList());
+    }
+
+    @FXML
+    private void onRestore() {
+        AppStatus selected = table.getSelectionModel().getSelectedItem();
+        Optional<LocalApp> backup = selectedBackup.get();
+        if (selected == null || selected.local() == null || backup.isEmpty()) {
+            return;
+        }
+        LocalApp current = selected.local();
+        if (!confirm("Przywrócić poprzednią wersję?",
+                current.name() + ": " + versionText(current) + " → " + versionText(backup.get())
+                        + "\n\nObecna wersja zostanie zachowana jako kopia zapasowa.")) {
+            return;
+        }
+        AppInstaller installer = new AppInstaller(config.getAppsDir());
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                updateMessage("Przywracanie " + current.name() + "…");
+                installer.restoreBackup(current);
+                return null;
+            }
+        };
+        runTask(task, v -> scanLocal("Przywrócono " + current.name() + " " + versionText(backup.get()) + "."));
+    }
+
+    @FXML
+    private void onSettings() {
+        if (openSettings()) {
+            lastRemote = null;
+            scanLocal("Ustawienia zapisane.");
+        }
+    }
+
+    // ------------------------------------------------------------------ logika
+
+    private void update(List<AppStatus> toUpdate) {
+        if (toUpdate.isEmpty()) {
+            return;
+        }
+        StringBuilder summary = new StringBuilder();
+        for (AppStatus s : toUpdate) {
+            summary.append("• ").append(s.name()).append(": ")
+                    .append(s.local() == null ? "nowa instalacja" : versionText(s.local()))
+                    .append(" → ").append(s.remote().version()).append('\n');
+        }
+        summary.append("\nUpewnij się, że te aplikacje są zamknięte.");
+        if (!confirm("Zaktualizować " + toUpdate.size() + " aplikacj" + (toUpdate.size() == 1 ? "ę" : "e") + "?",
+                summary.toString())) {
+            return;
+        }
+
+        AppInstaller installer = new AppInstaller(config.getAppsDir());
+        UpdateServerClient client = new UpdateServerClient(config.getServerUrl());
+        Task<List<String>> task = new Task<>() {
+            @Override
+            protected List<String> call() throws Exception {
+                List<String> errors = new ArrayList<>();
+                int index = 0;
+                for (AppStatus s : toUpdate) {
+                    index++;
+                    String prefix = "[" + index + "/" + toUpdate.size() + "] " + s.name() + ": ";
+                    RemoteApp remote = s.remote();
+                    Path zip = installer.downloadDir().resolve(remote.fileName());
+                    try {
+                        updateMessage(prefix + "pobieranie " + remote.fileName() + "…");
+                        client.download(remote, zip, (done, total) -> {
+                            if (total > 0) {
+                                updateProgress(done, total);
+                                updateMessage(prefix + "pobieranie " + (done * 100 / total) + "%");
+                            } else {
+                                updateProgress(-1, 1);
+                            }
+                        });
+                        updateProgress(-1, 1);
+                        updateMessage(prefix + "instalowanie " + remote.version() + "…");
+                        installer.install(zip, remote, s.local());
+                    } catch (IOException | RuntimeException e) {
+                        errors.add(s.name() + ": " + describe(e));
+                    } finally {
+                        Files.deleteIfExists(zip);
+                    }
+                }
+                return errors;
+            }
+        };
+        runTask(task, errors -> {
+            int ok = toUpdate.size() - errors.size();
+            scanLocal("Zaktualizowano: " + ok + (errors.isEmpty() ? "" : ", błędy: " + errors.size()));
+            if (!errors.isEmpty()) {
+                showError("Nie wszystkie aktualizacje się powiodły", String.join("\n\n", errors));
+            }
+        });
+    }
+
+    private void scanLocal(String doneMessage) {
+        if (!config.isComplete()) {
+            return;
+        }
+        Path appsDir = config.getAppsDir();
+        Task<List<LocalApp>> task = new Task<>() {
+            @Override
+            protected List<LocalApp> call() throws Exception {
+                updateMessage("Przeglądanie folderu " + appsDir + "…");
+                return new LocalAppScanner().scan(appsDir);
+            }
+        };
+        runTask(task, locals -> {
+            setRows(AppStatus.compare(locals, lastRemote));
+            statusLabel.setText(doneMessage);
+        });
+    }
+
+    private void setRows(List<AppStatus> statuses) {
+        AppStatus selected = table.getSelectionModel().getSelectedItem();
+        rows.setAll(statuses);
+        if (selected != null) {
+            rows.stream()
+                    .filter(s -> s.name().equalsIgnoreCase(selected.name()))
+                    .findFirst()
+                    .ifPresent(s -> table.getSelectionModel().select(s));
+        }
+        showDetails(table.getSelectionModel().getSelectedItem());
+    }
+
+    private void showDetails(AppStatus s) {
+        selectedBackup.set(Optional.empty());
+        if (s == null) {
+            detailsArea.clear();
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(s.name()).append(" — ").append(s.state().label()).append("\n\n");
+        if (s.local() != null) {
+            LocalApp l = s.local();
+            sb.append("Lokalnie\n");
+            sb.append("  Folder:   ").append(l.folder()).append('\n');
+            sb.append("  Wersja:   ").append(versionText(l)).append("  (źródło: ").append(l.source()).append(")\n");
+            if (l.exe() != null) {
+                sb.append("  Plik:     ").append(l.exe().getFileName()).append('\n');
+            }
+            if (!l.preserve().isEmpty()) {
+                sb.append("  Zachowywane przy aktualizacji: ").append(String.join(", ", l.preserve())).append('\n');
+            }
+            try {
+                Optional<LocalApp> backup = new AppInstaller(config.getAppsDir()).backupOf(l);
+                selectedBackup.set(backup);
+                backup.ifPresent(b -> sb.append("  Kopia zapasowa: ").append(versionText(b)).append('\n'));
+            } catch (IOException e) {
+                sb.append("  Kopia zapasowa: błąd odczytu (").append(e.getMessage()).append(")\n");
+            }
+            sb.append('\n');
+        }
+        if (s.remote() != null) {
+            RemoteApp r = s.remote();
+            sb.append("Na serwerze\n");
+            sb.append("  Wersja:   ").append(r.version()).append('\n');
+            sb.append("  Plik:     ").append(r.file());
+            if (r.size() > 0) {
+                sb.append("  (").append(String.format("%.1f MB", r.size() / 1024.0 / 1024.0)).append(')');
+            }
+            sb.append('\n');
+            sb.append("  SHA-256:  ").append(r.sha256()).append('\n');
+            if (!r.notes().isBlank()) {
+                sb.append("\nZmiany:\n").append(r.notes()).append('\n');
+            }
+        }
+        detailsArea.setText(sb.toString());
+    }
+
+    private <T> void runTask(Task<T> task, Consumer<T> onSuccess) {
+        busy.set(true);
+        progressBar.setVisible(true);
+        progressBar.setManaged(true);
+        progressBar.progressProperty().bind(task.progressProperty());
+        statusLabel.textProperty().bind(task.messageProperty());
+        Runnable finish = () -> {
+            statusLabel.textProperty().unbind();
+            progressBar.progressProperty().unbind();
+            progressBar.setVisible(false);
+            progressBar.setManaged(false);
+            busy.set(false);
+        };
+        task.setOnSucceeded(e -> {
+            finish.run();
+            onSuccess.accept(task.getValue());
+        });
+        task.setOnFailed(e -> {
+            finish.run();
+            statusLabel.setText("Błąd.");
+            showError("Wystąpił błąd", describe(task.getException()));
+        });
+        Thread thread = new Thread(task, "appupdater-task");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private boolean openSettings() {
+        boolean saved = new SettingsDialog(stage, config).showAndWait().orElse(false);
+        if (saved) {
+            try {
+                config.save();
+            } catch (IOException e) {
+                showError("Nie udało się zapisać ustawień", describe(e));
+            }
+        }
+        return saved && config.isComplete();
+    }
+
+    private boolean confirm(String header, String content) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, content, ButtonType.OK, ButtonType.CANCEL);
+        alert.initOwner(stage);
+        alert.setTitle("Potwierdzenie");
+        alert.setHeaderText(header);
+        return alert.showAndWait().filter(b -> b == ButtonType.OK).isPresent();
+    }
+
+    private void showError(String header, String content) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, content, ButtonType.OK);
+        alert.initOwner(stage);
+        alert.setTitle("Błąd");
+        alert.setHeaderText(header);
+        alert.getDialogPane().setMinWidth(520);
+        alert.showAndWait();
+    }
+
+    private static String versionText(LocalApp app) {
+        return app.hasVersion() ? app.version().toString() : "nieznana wersja";
+    }
+
+    /** Czytelny opis błędu dla użytkownika. */
+    static String describe(Throwable t) {
+        if (t == null) {
+            return "Nieznany błąd";
+        }
+        if (t instanceof UnknownHostException) {
+            return "Nie znaleziono serwera " + t.getMessage() + " (sprawdź adres i czy jesteś w sieci domowej).";
+        }
+        if (t instanceof HttpConnectTimeoutException || t instanceof HttpTimeoutException) {
+            return "Przekroczono czas oczekiwania na serwer.";
+        }
+        if (t instanceof ConnectException) {
+            Throwable cause = t.getCause();
+            if (cause instanceof UnknownHostException || cause instanceof UnresolvedAddressException) {
+                return "Nie znaleziono serwera (sprawdź adres i czy jesteś w sieci domowej).";
+            }
+            return "Nie można połączyć się z serwerem (czy Raspberry Pi i nginx działają?).";
+        }
+        String message = t.getMessage();
+        if (message == null || message.isBlank()) {
+            return t.getCause() != null ? describe(t.getCause()) : t.getClass().getSimpleName();
+        }
+        return message;
+    }
+
+    private record CheckResult(List<LocalApp> locals, List<RemoteApp> remote, Exception error) {
+    }
+}
