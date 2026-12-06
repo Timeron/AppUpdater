@@ -14,6 +14,8 @@ rem  Wynik (X.Y.Z = wersja z pom.xml):
 rem    target\release\AppUpdater\                 - gotowy folder aplikacji
 rem        AppUpdater.exe                         - plik uruchomieniowy (z ikona; bez wersji
 rem                                                 w nazwie, wiec skroty dzialaja po aktualizacji)
+rem        AppUpdaterAgent.exe                    - agent powiadomien (oszczedne ustawienia Javy,
+rem                                                 packaging\AppUpdaterAgent.properties)
 rem        app\, runtime\                         - aplikacja + wbudowana Java
 rem        appupdater.properties                  - opis dla AppUpdatera
 rem        appupdater\icon.png                    - ikona widoczna w AppUpdaterze
@@ -115,6 +117,7 @@ echo [2/5] Tworzenie aplikacji .exe (jpackage)...
     --java-options "--enable-native-access=com.timeron.appupdater" ^
     --module-path "target\%APP_NAME%-%VERSION%.jar;target\libs" ^
     --module "%MAIN_MODULE%" ^
+    --add-launcher "AppUpdaterAgent=packaging\AppUpdaterAgent.properties" ^
     --dest "target\jpackage"
 if errorlevel 1 (
     echo [BLAD] jpackage nie powiodl sie.

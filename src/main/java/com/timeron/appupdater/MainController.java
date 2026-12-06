@@ -257,7 +257,7 @@ public class MainController {
                 List<LocalApp> locals = new LocalAppScanner().scan(appsDir);
                 updateMessage("Pobieranie listy wersji z " + serverUrl + "…");
                 try {
-                    return new CheckResult(locals, new UpdateServerClient(serverUrl).fetchIndex(), null);
+                    return new CheckResult(locals, UpdateServerClient.fetchIndex(serverUrl), null);
                 } catch (IOException | IllegalArgumentException e) {
                     return new CheckResult(locals, null, e);
                 }
@@ -428,12 +428,12 @@ public class MainController {
                         + "Poprzednia wersja zostanie zachowana jako kopia zapasowa.")) {
             return;
         }
-        UpdateServerClient client = new UpdateServerClient(config.getServerUrl());
+        String serverUrl = config.getServerUrl();
         Task<SelfUpdater.Prepared> task = new Task<>() {
             @Override
             protected SelfUpdater.Prepared call() throws Exception {
                 Path zip = selfUpdater.downloadDir().resolve(remote.fileName());
-                try {
+                try (UpdateServerClient client = new UpdateServerClient(serverUrl)) {
                     updateMessage("Pobieranie " + remote.fileName() + "…");
                     client.download(remote, zip, (done, total) -> {
                         if (total > 0) {
@@ -478,10 +478,16 @@ public class MainController {
         }
 
         AppInstaller installer = new AppInstaller(config.getAppsDir());
-        UpdateServerClient client = new UpdateServerClient(config.getServerUrl());
+        String serverUrl = config.getServerUrl();
         Task<List<String>> task = new Task<>() {
             @Override
             protected List<String> call() throws Exception {
+                try (UpdateServerClient client = new UpdateServerClient(serverUrl)) {
+                    return updateAll(client);
+                }
+            }
+
+            private List<String> updateAll(UpdateServerClient client) throws Exception {
                 List<String> errors = new ArrayList<>();
                 int index = 0;
                 for (AppStatus s : toUpdate) {

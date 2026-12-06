@@ -26,7 +26,7 @@ import java.util.Optional;
  * Klient serwera aktualizacji (HTTP, tylko odczyt). Pobiera {@code index.json} i paczki zip,
  * weryfikując rozmiar i sumę SHA-256.
  */
-public final class UpdateServerClient {
+public final class UpdateServerClient implements AutoCloseable {
 
     public static final String INDEX_FILE = "index.json";
 
@@ -39,6 +39,19 @@ public final class UpdateServerClient {
                 .connectTimeout(Duration.ofSeconds(10))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
+    }
+
+    /** Jednorazowe pobranie listy wersji; połączenie (i wątek klienta HTTP) jest od razu zamykane. */
+    public static List<RemoteApp> fetchIndex(String serverUrl) throws IOException, InterruptedException {
+        try (UpdateServerClient client = new UpdateServerClient(serverUrl)) {
+            return client.fetchIndex();
+        }
+    }
+
+    /** Zamyka klienta HTTP razem z jego wątkiem - ważne w agencie, który działa cały czas. */
+    @Override
+    public void close() {
+        http.close();
     }
 
     static URI normalizeBaseUri(String serverUrl) {

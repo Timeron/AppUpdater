@@ -169,8 +169,12 @@ Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie prz
 
 ### Agent powiadomień – jak działa
 
-- Agent to ten sam plik `AppUpdater.exe` uruchomiony z argumentem `--agent`: bez okna, z ikoną w zasobniku
-  (AWT `SystemTray`, około 60 MB pamięci).
+- Agent to `AppUpdaterAgent.exe` w folderze AppUpdatera: ten sam program (argument `--agent`), bez okna,
+  z ikoną w zasobniku (AWT `SystemTray`). Ma osobne, oszczędne ustawienia Javy
+  ([`packaging/AppUpdaterAgent.properties`](packaging/AppUpdaterAgent.properties)): Serial GC, sterta do 64 MB,
+  tylko kompilator C1. Między sprawdzeniami zajmuje ok. 64 MB pamięci prywatnej (domyślne ustawienia Javy: ~370 MB)
+  i praktycznie nie używa procesora. Połączenie HTTP jest zamykane po każdym sprawdzeniu.
+  W wydaniach sprzed 1.0.8 agentem był `AppUpdater.exe --agent`; po samoaktualizacji autostart przełącza się sam.
 - Włącza się go w Ustawieniach („Powiadamiaj o nowych wersjach”). Tam też ustawia się, co ile ma sprawdzać serwer
   (od 15 minut do 7 dni, domyślnie 1 dzień), osobno na każdym komputerze. Zmiana działa od razu, bez restartu agenta:
   następne sprawdzenie liczy się od ostatniego udanego.

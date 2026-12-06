@@ -238,7 +238,7 @@ final class TrayAgent {
         List<UpdateCheck.Update> updates;
         try {
             List<LocalApp> locals = new LocalAppScanner().scan(config.getAppsDir());
-            List<RemoteApp> remotes = new UpdateServerClient(config.getServerUrl()).fetchIndex();
+            List<RemoteApp> remotes = UpdateServerClient.fetchIndex(config.getServerUrl());
             updates = UpdateCheck.find(locals, remotes, AppInfo.version());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -308,7 +308,7 @@ final class TrayAgent {
         }
         lastOpenMillis = now;
         scheduler.execute(() -> {
-            Path exe = AgentControl.exe().orElse(null);
+            Path exe = AgentControl.mainExe().orElse(null);
             if (exe == null) {
                 notify(AppInfo.NAME, "Agent działa spoza pliku .exe - uruchom AppUpdatera ręcznie.",
                         TrayIcon.MessageType.WARNING);

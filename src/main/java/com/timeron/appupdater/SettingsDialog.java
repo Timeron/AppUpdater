@@ -204,7 +204,7 @@ final class SettingsDialog extends Dialog<Boolean> {
         Task<List<RemoteApp>> task = new Task<>() {
             @Override
             protected List<RemoteApp> call() throws Exception {
-                return new UpdateServerClient(url).fetchIndex();
+                return UpdateServerClient.fetchIndex(url);
             }
         };
         task.setOnSucceeded(e -> {
