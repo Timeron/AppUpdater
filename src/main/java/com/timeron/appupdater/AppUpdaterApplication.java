@@ -12,8 +12,13 @@ import javafx.stage.Stage;
 import java.io.IOException;
 import java.io.InputStream;
 
+/**
+ * Okno AppUpdatera (start przez {@link Launcher}). Argument {@code --select=Nazwa}: po starcie sprawdź
+ * aktualizacje i zaznacz podaną aplikację - tak otwiera okno kliknięcie powiadomienia agenta.
+ */
 public class AppUpdaterApplication extends Application {
 
+    static final String SELECT_ARG = "--select=";
     private static final int[] ICON_SIZES = {16, 32, 48, 64, 256};
 
     @Override
@@ -28,8 +33,14 @@ public class AppUpdaterApplication extends Application {
         stage.setScene(scene);
         stage.show();
 
+        String selectApp = getParameters().getRaw().stream()
+                .filter(a -> a.startsWith(SELECT_ARG))
+                .map(a -> a.substring(SELECT_ARG.length()))
+                .filter(a -> !a.isBlank())
+                .findFirst()
+                .orElse(null);
         controller.init(stage, AppConfig.load());
-        Platform.runLater(controller::onStartup);
+        Platform.runLater(() -> controller.onStartup(selectApp));
     }
 
     private static void addIcons(Stage stage) throws IOException {

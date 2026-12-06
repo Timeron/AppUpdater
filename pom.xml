@@ -7,7 +7,7 @@
     <groupId>com.timeron</groupId>
     <artifactId>AppUpdater</artifactId>
     <!-- Wersja wydania: tylko liczby X.Y.Z (wymóg jpackage). Zmieniaj przez: deploy.bat patch|minor|major|X.Y.Z -->
-    <version>1.0.1</version>
+    <version>1.0.2</version>
     <name>AppUpdater</name>
 
     <properties>
@@ -82,7 +82,7 @@
                         <!-- Default configuration for running with: mvn clean javafx:run -->
                         <id>default-cli</id>
                         <configuration>
-                            <mainClass>com.timeron.appupdater/com.timeron.appupdater.AppUpdaterApplication</mainClass>
+                            <mainClass>com.timeron.appupdater/com.timeron.appupdater.Launcher</mainClass>
                             <options>
                                 <option>--enable-native-access=com.timeron.appupdater</option>
                             </options>

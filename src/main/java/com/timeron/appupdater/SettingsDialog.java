@@ -9,6 +9,7 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
@@ -18,6 +19,7 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
+import javafx.util.StringConverter;
 
 import java.io.File;
 import java.nio.file.Files;
@@ -25,13 +27,18 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 
-/** Okno ustawień: folder z aplikacjami i adres serwera aktualizacji. */
+/** Okno ustawień: folder z aplikacjami, adres serwera, motyw i agent powiadomień. */
 final class SettingsDialog extends Dialog<Boolean> {
 
     private final TextField appsDirField = new TextField();
     private final TextField serverUrlField = new TextField();
     private final Label testResult = new Label();
     private final ComboBox<Theme> themeBox = new ComboBox<>();
+    private final CheckBox agentBox = new CheckBox("Powiadamiaj o nowych wersjach (agent w zasobniku, startuje z Windows)");
+    private final ComboBox<Integer> intervalBox = new ComboBox<>();
+
+    /** Częstotliwość sprawdzania przez agenta, w minutach. */
+    private static final List<Integer> INTERVALS = List.of(15, 30, 60, 180, 360, 720, 1440);
 
     SettingsDialog(Window owner, AppConfig config) {
         initOwner(owner);
@@ -55,6 +62,31 @@ final class SettingsDialog extends Dialog<Boolean> {
         // podgląd motywu od razu w tym oknie
         themeBox.valueProperty().addListener((obs, old, theme) -> theme.applyTo(this));
 
+        agentBox.setSelected(config.isAgentEnabled());
+        intervalBox.getItems().setAll(INTERVALS);
+        if (!INTERVALS.contains(config.getAgentIntervalMinutes())) {
+            intervalBox.getItems().add(config.getAgentIntervalMinutes());
+            intervalBox.getItems().sort(Integer::compare);
+        }
+        intervalBox.setValue(config.getAgentIntervalMinutes());
+        intervalBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Integer minutes) {
+                return minutes == null ? "" : describeInterval(minutes);
+            }
+
+            @Override
+            public Integer fromString(String text) {
+                return null;
+            }
+        });
+        intervalBox.disableProperty().bind(agentBox.selectedProperty().not());
+        Label intervalLabel = new Label("Sprawdzaj co:");
+        if (!AgentControl.isAvailable()) {
+            agentBox.setDisable(true);
+            agentBox.setText(agentBox.getText() + " - tylko w wersji .exe");
+        }
+
         GridPane grid = new GridPane();
         grid.setHgap(8);
         grid.setVgap(10);
@@ -65,11 +97,14 @@ final class SettingsDialog extends Dialog<Boolean> {
         grid.addRow(0, new Label("Folder z aplikacjami:"), appsDirField, browse);
         grid.addRow(1, new Label("Adres serwera:"), serverUrlField, test);
         grid.addRow(2, new Label("Motyw:"), themeBox);
-        grid.add(testResult, 1, 3, 2, 1);
+        grid.add(new Label("Agent:"), 0, 3);
+        grid.add(agentBox, 1, 3, 2, 1);
+        grid.addRow(4, intervalLabel, intervalBox);
+        grid.add(testResult, 1, 5, 2, 1);
         appsDirField.setPrefColumnCount(36);
 
         getDialogPane().setContent(grid);
-        getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
+        getDialogPane().getButtonTypes().addAll(ButtonType.OK, Buttons.CANCEL);
 
         Node ok = getDialogPane().lookupButton(ButtonType.OK);
         ok.addEventFilter(ActionEvent.ACTION, event -> {
@@ -87,8 +122,32 @@ final class SettingsDialog extends Dialog<Boolean> {
             config.setAppsDir(Paths.get(appsDirField.getText().trim()));
             config.setServerUrl(serverUrlField.getText().trim());
             config.setTheme(themeBox.getValue().id());
+            config.setAgentEnabled(agentBox.isSelected());
+            config.setAgentIntervalMinutes(intervalBox.getValue());
             return true;
         });
+    }
+
+    /** "15 minut", "1 godzinę", "3 godziny", "6 godzin", "1 dzień" - do zdania "Sprawdzaj co …". */
+    static String describeInterval(int minutes) {
+        if (minutes % 1440 == 0) {
+            int days = minutes / 1440;
+            return days == 1 ? "1 dzień" : days + " dni";
+        }
+        if (minutes % 60 == 0) {
+            return plural(minutes / 60, "godzinę", "godziny", "godzin");
+        }
+        return plural(minutes, "minutę", "minuty", "minut");
+    }
+
+    private static String plural(int n, String one, String few, String many) {
+        if (n == 1) {
+            return "1 " + one;
+        }
+        int lastTwo = n % 100;
+        int last = n % 10;
+        boolean isFew = last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14);
+        return n + " " + (isFew ? few : many);
     }
 
     /** @param styleClass {@code message-ok}, {@code message-error} albo {@code null} (zwykły tekst) */

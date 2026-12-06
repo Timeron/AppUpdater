@@ -145,18 +145,28 @@ public class MainController {
         return Theme.fromId(config.getTheme());
     }
 
-    void onStartup() {
+    /** @param selectApp aplikacja do zaznaczenia po sprawdzeniu aktualizacji (otwarcie z powiadomienia agenta) albo {@code null} */
+    void onStartup(String selectApp) {
+        syncAgent(false);
         if (!config.isComplete() && !openSettings()) {
             statusLabel.setText("Skonfiguruj folder z aplikacjami i adres serwera (Ustawienia).");
             return;
         }
-        scanLocal("Gotowe. Kliknij \"Sprawdź aktualizacje\", aby porównać z serwerem.");
+        if (selectApp != null) {
+            checkUpdates(selectApp);
+        } else {
+            scanLocal("Gotowe. Kliknij \"Sprawdź aktualizacje\", aby porównać z serwerem.");
+        }
     }
 
     // ------------------------------------------------------------------ akcje
 
     @FXML
     private void onCheck() {
+        checkUpdates(null);
+    }
+
+    private void checkUpdates(String selectApp) {
         if (!config.isComplete() && !openSettings()) {
             return;
         }
@@ -190,7 +200,21 @@ public class MainController {
                         ? "Wszystkie aplikacje są aktualne."
                         : "Dostępne aktualizacje: " + updates);
             }
+            if (selectApp != null) {
+                select(selectApp);
+            }
         });
+    }
+
+    private void select(String appName) {
+        rows.stream()
+                .filter(s -> s.name().equalsIgnoreCase(appName))
+                .findFirst()
+                .ifPresent(s -> {
+                    table.getSelectionModel().select(s);
+                    table.scrollTo(s);
+                    table.requestFocus();
+                });
     }
 
     @FXML
@@ -512,6 +536,27 @@ public class MainController {
         thread.start();
     }
 
+    /**
+     * Uzgadnia agenta powiadomień z ustawieniami (autostart, uruchomienie) w tle.
+     * Przy starcie także poprawia ścieżkę w autostarcie, która zmienia się po aktualizacji AppUpdatera.
+     */
+    private void syncAgent(boolean reportErrors) {
+        AppConfig snapshot = config;
+        Thread thread = new Thread(() -> {
+            try {
+                AgentControl.apply(snapshot);
+            } catch (IOException e) {
+                if (reportErrors) {
+                    Platform.runLater(() -> showError("Nie udało się ustawić agenta powiadomień", describe(e)));
+                } else {
+                    System.err.println("Agent powiadomień: " + e);
+                }
+            }
+        }, "appupdater-agent-sync");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
     private boolean openSettings() {
         SettingsDialog dialog = new SettingsDialog(stage, config);
         theme().applyTo(dialog);
@@ -523,12 +568,13 @@ public class MainController {
             } catch (IOException e) {
                 showError("Nie udało się zapisać ustawień", describe(e));
             }
+            syncAgent(true);
         }
         return saved && config.isComplete();
     }
 
     private boolean confirm(String header, String content) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, content, ButtonType.OK, ButtonType.CANCEL);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION, content, ButtonType.OK, Buttons.CANCEL);
         alert.initOwner(stage);
         alert.setTitle("Potwierdzenie");
         alert.setHeaderText(header);

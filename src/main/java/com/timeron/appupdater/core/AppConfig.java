@@ -21,8 +21,14 @@ public final class AppConfig {
     private String serverUrl = DEFAULT_SERVER_URL;
     /** Identyfikator motywu: {@code dark} (domyślny) albo {@code light}. */
     private String theme = DEFAULT_THEME;
+    /** Czy agent powiadomień ma działać w tle i startować razem z Windows. */
+    private boolean agentEnabled;
+    /** Co ile minut agent sprawdza serwer. */
+    private int agentIntervalMinutes = DEFAULT_AGENT_INTERVAL_MINUTES;
 
     public static final String DEFAULT_THEME = "dark";
+    public static final int DEFAULT_AGENT_INTERVAL_MINUTES = 60;
+    public static final int MIN_AGENT_INTERVAL_MINUTES = 5;
 
     public static Path configFile() {
         String appData = System.getenv("APPDATA");
@@ -45,6 +51,9 @@ public final class AppConfig {
                 }
                 config.serverUrl = props.getProperty("serverUrl", DEFAULT_SERVER_URL).trim();
                 config.theme = props.getProperty("theme", DEFAULT_THEME).trim();
+                config.agentEnabled = Boolean.parseBoolean(props.getProperty("agent", "false").trim());
+                config.setAgentIntervalMinutes(parseInt(props.getProperty("agentIntervalMinutes"),
+                        DEFAULT_AGENT_INTERVAL_MINUTES));
             } catch (IOException | RuntimeException e) {
                 System.err.println("Nie udało się wczytać ustawień " + file + ": " + e);
             }
@@ -61,8 +70,18 @@ public final class AppConfig {
         }
         props.setProperty("serverUrl", serverUrl == null ? "" : serverUrl);
         props.setProperty("theme", theme == null ? DEFAULT_THEME : theme);
+        props.setProperty("agent", Boolean.toString(agentEnabled));
+        props.setProperty("agentIntervalMinutes", Integer.toString(agentIntervalMinutes));
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             props.store(writer, "AppUpdater");
+        }
+    }
+
+    private static int parseInt(String text, int defaultValue) {
+        try {
+            return text == null ? defaultValue : Integer.parseInt(text.trim());
+        } catch (NumberFormatException e) {
+            return defaultValue;
         }
     }
 
@@ -92,5 +111,21 @@ public final class AppConfig {
 
     public void setTheme(String theme) {
         this.theme = theme;
+    }
+
+    public boolean isAgentEnabled() {
+        return agentEnabled;
+    }
+
+    public void setAgentEnabled(boolean agentEnabled) {
+        this.agentEnabled = agentEnabled;
+    }
+
+    public int getAgentIntervalMinutes() {
+        return agentIntervalMinutes;
+    }
+
+    public void setAgentIntervalMinutes(int minutes) {
+        this.agentIntervalMinutes = Math.max(MIN_AGENT_INTERVAL_MINUTES, minutes);
     }
 }

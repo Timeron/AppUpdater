@@ -1,18 +1,14 @@
 package com.timeron.appupdater.core;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Samoaktualizacja AppUpdatera.
@@ -58,6 +54,11 @@ public final class SelfUpdater {
                 && dir != null && dir.getParent() != null
                 && Files.isDirectory(dir.resolve("app"))
                 && Files.isDirectory(dir.resolve("runtime"));
+    }
+
+    /** Plik .exe działającego AppUpdatera. */
+    public Path exe() {
+        return exe;
     }
 
     /** Folder, w którym jest zainstalowany AppUpdater. */
@@ -107,7 +108,7 @@ public final class SelfUpdater {
                 "-NewExe", quote(appDir.resolve(prepared.exeName())),
                 "-OldExe", quote(exe),
                 "-LogFile", quote(workDir.resolve("selfupdate.log")));
-        startDetached(commandLine, workDir);
+        startDetached(commandLine, workDir, true);
     }
 
     /**
@@ -117,44 +118,23 @@ public final class SelfUpdater {
      * "zabij przy zamknięciu" - proces potomny uruchomiony zwykłym ProcessBuilderem zostałby
      * zabity razem z AppUpdaterem. Proces utworzony przez WMI jest poza tym obiektem zadania.
      */
-    static void startDetached(String commandLine, Path workingDir) throws IOException {
-        String ps = "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly"
-                + " -Property @{ ShowWindow = [uint16]0 }\n"
-                + "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{"
-                + " CommandLine = " + psLiteral(commandLine) + ";"
-                + " CurrentDirectory = " + psLiteral(workingDir.toString()) + ";"
-                + " ProcessStartupInformation = $si }\n"
-                + "if ($r.ReturnValue -ne 0) { [Console]::Error.WriteLine('Win32_Process.Create: kod ' + $r.ReturnValue); exit 1 }\n";
-        String encoded = Base64.getEncoder().encodeToString(ps.getBytes(StandardCharsets.UTF_16LE));
-        Process process = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive",
-                "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded)
-                .redirectInput(ProcessBuilder.Redirect.from(new File("NUL")))
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectErrorStream(false)
-                .start();
+    public static void startDetached(String commandLine, Path workingDir, boolean hidden) throws IOException {
         try {
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                throw new IOException("Uruchamianie skryptu aktualizacji trwało zbyt długo");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IOException("Przerwano uruchamianie skryptu aktualizacji", e);
-        }
-        if (process.exitValue() != 0) {
-            String error = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            throw new IOException("Nie udało się uruchomić skryptu aktualizacji: "
-                    + (error.isEmpty() ? "kod " + process.exitValue() : error));
+            // ShowWindow: 0 = ukryte okno (skrypt), 10 = SW_SHOWDEFAULT (program sam decyduje)
+            PowerShell.run("$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly"
+                    + " -Property @{ ShowWindow = [uint16]" + (hidden ? 0 : 10) + " }\n"
+                    + "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{"
+                    + " CommandLine = " + PowerShell.literal(commandLine) + ";"
+                    + " CurrentDirectory = " + PowerShell.literal(workingDir.toString()) + ";"
+                    + " ProcessStartupInformation = $si }\n"
+                    + "if ($r.ReturnValue -ne 0) { [Console]::Error.WriteLine('Win32_Process.Create: kod ' + $r.ReturnValue); exit 1 }\n");
+        } catch (IOException e) {
+            throw new IOException("Nie udało się uruchomić procesu: " + e.getMessage(), e);
         }
     }
 
     private static String quote(Path path) {
         return "\"" + path + "\"";
-    }
-
-    /** Tekst w apostrofach dla PowerShella (apostrof podwajany). */
-    private static String psLiteral(String text) {
-        return "'" + text.replace("'", "''") + "'";
     }
 
     static void writeScript(Path target) throws IOException {

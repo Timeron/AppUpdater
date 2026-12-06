@@ -1,7 +1,7 @@
 # selfupdate.ps1 - podmiana AppUpdatera na nową wersję po jego zamknięciu.
 # Uruchamiany automatycznie przez AppUpdater (SelfUpdater.java); po zakończeniu usuwa sam siebie.
 #
-# 1. czeka, aż proces AppUpdatera (ProcessId) się zakończy,
+# 1. czeka, aż proces AppUpdatera (ProcessId) się zakończy, i zamyka agenta powiadomień z tego folderu,
 # 2. przenosi bieżący folder (AppDir) do kopii zapasowej (BackupDir),
 # 3. przenosi rozpakowaną nową wersję (NewDir) na miejsce AppDir,
 # 4. uruchamia nową wersję (NewExe).
@@ -48,6 +48,15 @@ try {
         }
         Start-Sleep -Milliseconds 300
     }
+
+    # Agent powiadomień (ten sam .exe z --agent) blokowałby folder. Nowa wersja uruchomi go ponownie.
+    $prefix = $AppDir.TrimEnd('\') + '\'
+    Get-CimInstance Win32_Process |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) } |
+        ForEach-Object {
+            Write-Log "Zamykam proces $($_.ProcessId) z folderu programu (agent powiadomień)"
+            Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+        }
 
     if (Test-Path -LiteralPath $BackupDir) {
         Write-Log "Usuwam poprzednią kopię zapasową $BackupDir"

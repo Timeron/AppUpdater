@@ -24,6 +24,9 @@ i na żądanie podmienia programy na nowsze.
   „Zaktualizuj AppUpdatera”. Po kliknięciu sam się podmienia i uruchamia ponownie.
 - **Ustawienia na każdym komputerze osobno:** folder z aplikacjami, adres serwera i motyw są zapisywane w
   `%APPDATA%\AppUpdater\config.properties`.
+- **Agent powiadomień (opcjonalny):** ikona w zasobniku systemowym, która startuje razem z Windows,
+  co jakiś czas sprawdza serwer i pokazuje powiadomienie o nowych wersjach. Kliknięcie powiadomienia
+  otwiera AppUpdatera z zaznaczoną aplikacją do aktualizacji. Włączany w Ustawieniach.
 - **Motyw ciemny (domyślny) lub jasny:** wybór w oknie Ustawień. Na Windows 10/11 ciemny jest też pasek tytułu okna.
 
 ## Architektura
@@ -136,6 +139,24 @@ zadania (job object), który zabija procesy potomne przy zamknięciu programu, w
 
 Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie przy uruchomieniu z IDE.
 
+### Agent powiadomień – jak działa
+
+- Agent to ten sam plik `AppUpdater-<wersja>.exe` uruchomiony z argumentem `--agent`: bez okna, z ikoną w zasobniku
+  (AWT `SystemTray`, około 60 MB pamięci).
+- Włącza się go w Ustawieniach („Powiadamiaj o nowych wersjach”), gdzie można też ustawić częstotliwość sprawdzania.
+  AppUpdater dopisuje wtedy agenta do autostartu (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
+  wartość `AppUpdaterAgent`, bez uprawnień administratora) i od razu go uruchamia.
+- Pierwsze sprawdzenie następuje minutę po starcie, potem co ustawiony czas. O każdej wersji agent powiadamia raz.
+  Gdy serwer jest niedostępny (np. poza domem), nic nie pokazuje, a stan widać w podpowiedzi ikony.
+- Kliknięcie powiadomienia lub ikony otwiera AppUpdatera z argumentem `--select=<Nazwa>`: program sprawdza
+  aktualizacje i zaznacza tę aplikację. Menu ikony (prawy przycisk): Otwórz, Sprawdź teraz, Zamknij agenta.
+- Po wyłączeniu w Ustawieniach agent zamyka się sam w ciągu kilkunastu sekund, a wpis autostartu jest usuwany.
+- Przy każdym starcie AppUpdater poprawia ścieżkę w autostarcie, bo nazwa pliku `.exe` zmienia się z wersją.
+  Samoaktualizacja zamyka agenta przed podmianą plików, a nowa wersja uruchamia go ponownie.
+- Przy włączonym trybie „Nie przeszkadzać” Windows nie pokazuje dymków, tylko odkłada je do centrum powiadomień.
+
+Działa tylko w wersji zbudowanej przez `deploy.bat`.
+
 ### Uruchomienie podczas programowania
 
 ```bat
@@ -155,7 +176,10 @@ mvnw.cmd test           REM testy jednostkowe
 │   ├── pi/                             konfiguracja serwera (SFTP, nginx, index.json)
 │   └── ikona/GenerujIkone.java         generator ikony
 └── src/main/java/com/timeron/appupdater/
+    ├── Launcher.java                   start: okno albo agent (--agent)
     ├── AppUpdaterApplication.java      start JavaFX
+    ├── TrayAgent.java                  agent powiadomień w zasobniku
+    ├── AgentControl.java               włączanie agenta i autostartu
     ├── MainController.java             okno główne
     ├── SettingsDialog.java             okno ustawień
     └── core/                           logika bez interfejsu
