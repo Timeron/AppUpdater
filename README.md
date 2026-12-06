@@ -70,7 +70,7 @@ Sprawdź w przeglądarce: <http://timeron-pi.local/index.json>.
 deploy.bat
 ```
 
-Rozpakuj `target\release\AppUpdater-<wersja>.zip` (np. do `C:\Aplikacje\`) i uruchom `AppUpdater-<wersja>.exe`.
+Rozpakuj `target\release\AppUpdater-<wersja>.zip` (np. do `C:\Aplikacje\`) i uruchom `AppUpdater.exe`.
 Na docelowym komputerze nie trzeba instalować Javy, bo jest wbudowana w paczkę.
 Przy pierwszym uruchomieniu wskaż folder z aplikacjami i adres serwera (domyślnie `http://timeron-pi.local/`).
 
@@ -102,14 +102,18 @@ Każda aplikacja publikowana na serwerze musi spełniać kilka zasad:
 1. **Paczka:** `<Nazwa>-<wersja>.zip`, wersja `X.Y.Z` (opcjonalnie `-kwalifikator`, np. `2.0.0-beta1`).
    Bez spacji i polskich znaków w nazwach plików.
 2. **Zawartość:** kompletny folder aplikacji (pliki bezpośrednio w zipie albo w jednym katalogu głównym).
-3. **Plik uruchomieniowy:** `<Nazwa>-<wersja>.exe` w głównym katalogu aplikacji.
-4. **Plik `appupdater.properties`** (zalecany):
+3. **Plik uruchomieniowy:** `<Nazwa>.exe` w głównym katalogu aplikacji, bez wersji w nazwie, żeby skróty działały
+   po aktualizacji. Starsza konwencja `<Nazwa>-<wersja>.exe` też jest rozpoznawana.
+4. **Plik `appupdater.properties`** (wymagany, gdy wersji nie ma w nazwie .exe):
    ```properties
    name=FilmKraker
    version=1.0.7
-   exe=FilmKraker-1.0.7.exe
+   exe=FilmKraker.exe
+   icon=appupdater/icon.png
    preserve=config/**, data, *.db
    ```
+   `icon` (opcjonalne) to ikona aplikacji w PNG (kwadrat, najlepiej 256×256), trzymana w osobnym folderze
+   `appupdater/` w paczce. AppUpdater pokazuje ją w oknie „Publikowanie”, czytając z zipa tylko ten jeden plik.
    `preserve` to pliki użytkownika, które mają przetrwać aktualizację. Wzorce: `*` oznacza dowolne znaki w jednym
    katalogu, `**` dowolne znaki przez wiele katalogów, a nazwa katalogu obejmuje całą jego zawartość.
 5. **Dane użytkownika:** najlepiej trzymać je poza folderem aplikacji (np. `%APPDATA%\<Nazwa>\`).
@@ -131,7 +135,8 @@ Wymagania: JDK 22+ (z `jpackage`), Windows 10/11.
 | `deploy.bat major` | podnosi wersję `1.2.3 → 2.0.0` i buduje |
 | `deploy.bat 1.5.0` | ustawia podaną wersję (musi być wyższa) i buduje |
 
-`deploy.bat` uruchamia testy, tworzy przez `jpackage` plik `AppUpdater-<wersja>.exe` z ikoną i wbudowaną Javą,
+`deploy.bat` uruchamia testy, tworzy przez `jpackage` plik `AppUpdater.exe` z ikoną i wbudowaną Javą
+(wersja jest w `appupdater.properties` i we właściwościach pliku, ale nie w nazwie, więc skróty działają po aktualizacji),
 dodaje `appupdater.properties` i pakuje całość do `target\release\AppUpdater-<wersja>.zip`.
 Na koniec kopiuje zip do wspólnego folderu wydań `C:\__Programowanie\__Projekty\__Releases` (inny folder: zmienna
 środowiskowa `RELEASES_DIR`) - stamtąd okno „Publikowanie” wyśle go na serwer.
@@ -158,7 +163,7 @@ Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie prz
 
 ### Agent powiadomień – jak działa
 
-- Agent to ten sam plik `AppUpdater-<wersja>.exe` uruchomiony z argumentem `--agent`: bez okna, z ikoną w zasobniku
+- Agent to ten sam plik `AppUpdater.exe` uruchomiony z argumentem `--agent`: bez okna, z ikoną w zasobniku
   (AWT `SystemTray`, około 60 MB pamięci).
 - Włącza się go w Ustawieniach („Powiadamiaj o nowych wersjach”). Tam też ustawia się, co ile ma sprawdzać serwer
   (od 15 minut do 7 dni, domyślnie 1 dzień), osobno na każdym komputerze. Zmiana działa od razu, bez restartu agenta:
@@ -171,7 +176,7 @@ Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie prz
 - Kliknięcie powiadomienia lub ikony otwiera AppUpdatera z argumentem `--select=<Nazwa>`: program sprawdza
   aktualizacje i zaznacza tę aplikację. Menu ikony (prawy przycisk): Otwórz, Sprawdź teraz, Zamknij agenta.
 - Po wyłączeniu w Ustawieniach agent zamyka się sam w ciągu kilkunastu sekund, a wpis autostartu jest usuwany.
-- Przy każdym starcie AppUpdater poprawia ścieżkę w autostarcie, bo nazwa pliku `.exe` zmienia się z wersją.
+- Przy każdym starcie AppUpdater poprawia ścieżkę w autostarcie (na wypadek przeniesienia folderu).
   Samoaktualizacja zamyka agenta przed podmianą plików, a nowa wersja uruchamia go ponownie.
 - Przy włączonym trybie „Nie przeszkadzać” Windows nie pokazuje dymków, tylko odkłada je do centrum powiadomień.
 

@@ -156,6 +156,9 @@ public final class SelfUpdater {
                 && Files.isRegularFile(staging.resolve(descriptor.get().exe()))) {
             return descriptor.get().exe();
         }
+        if (Files.isRegularFile(staging.resolve(AppInfo.NAME + ".exe"))) {
+            return AppInfo.NAME + ".exe";
+        }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(staging, "*.{exe,EXE,Exe}")) {
             for (Path file : files) {
                 Optional<ArtifactName> artifact = ArtifactName.parse(file.getFileName().toString(), "exe");
@@ -164,7 +167,7 @@ public final class SelfUpdater {
                 }
             }
         }
-        throw new IOException("Paczka nie zawiera pliku " + AppInfo.NAME + "-<wersja>.exe");
+        throw new IOException("Paczka nie zawiera pliku " + AppInfo.NAME + ".exe");
     }
 
     private Path ensureDir(Path dir) throws IOException {

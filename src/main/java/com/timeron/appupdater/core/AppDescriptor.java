@@ -11,33 +11,56 @@ import java.util.Optional;
 import java.util.Properties;
 
 /**
- * Opcjonalny plik {@code appupdater.properties} w głównym folderze aplikacji:
+ * Plik {@code appupdater.properties} w głównym folderze aplikacji:
  * <pre>
  * name=FilmKraker
  * version=1.0.7
- * exe=FilmKraker-1.0.7.exe
+ * exe=FilmKraker.exe
+ * icon=appupdater/icon.png
  * preserve=config/**, data/**, *.db
  * </pre>
  * Jeśli istnieje, ma pierwszeństwo przed rozpoznawaniem wersji z nazwy pliku .exe.
+ * {@code icon} (opcjonalne) - ikona aplikacji w PNG, ścieżka względem folderu aplikacji.
  */
-public record AppDescriptor(String name, Version version, String exe, List<String> preserve) {
+public record AppDescriptor(String name, Version version, String exe, String icon, List<String> preserve) {
 
     public static final String FILE_NAME = "appupdater.properties";
+    /** Zalecane miejsce ikony w paczce: osobny folder na pliki dla AppUpdatera. */
+    public static final String DEFAULT_ICON = "appupdater/icon.png";
 
     public static Optional<AppDescriptor> read(Path folder) throws IOException {
         Path file = folder.resolve(FILE_NAME);
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
-        Properties props = new Properties();
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            props.load(reader);
+            return Optional.of(parse(reader));
         }
+    }
+
+    public static AppDescriptor parse(Reader reader) throws IOException {
+        Properties props = new Properties();
+        props.load(reader);
         String name = trimToNull(props.getProperty("name"));
         Version version = Version.tryParse(props.getProperty("version")).orElse(null);
         String exe = trimToNull(props.getProperty("exe"));
+        String icon = safeRelativePath(props.getProperty("icon"));
         List<String> preserve = parseList(props.getProperty("preserve"));
-        return Optional.of(new AppDescriptor(name, version, exe, preserve));
+        return new AppDescriptor(name, version, exe, icon, preserve);
+    }
+
+    /** Ścieżka względna ze znakami "/" albo {@code null}, gdy pusta lub wychodzi poza folder aplikacji. */
+    static String safeRelativePath(String value) {
+        String path = trimToNull(value);
+        if (path == null) {
+            return null;
+        }
+        path = path.replace('\\', '/');
+        if (path.startsWith("/") || path.contains(":")
+                || Arrays.stream(path.split("/")).anyMatch(part -> part.isEmpty() || part.equals("..") || part.equals("."))) {
+            return null;
+        }
+        return path;
     }
 
     static List<String> parseList(String value) {

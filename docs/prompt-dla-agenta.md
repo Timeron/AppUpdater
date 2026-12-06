@@ -20,15 +20,17 @@ Dostosuj ten projekt tak, żeby jego wydania mogły być automatycznie aktualizo
    - Wersja ma pochodzić z jednego źródła w projekcie (np. `<version>` w `pom.xml`). Nie wpisuj jej ręcznie w kilku miejscach.
    - Bez spacji i polskich znaków w nazwach plików i katalogów wewnątrz zipa.
 2. **Zawartość zipa = kompletny folder aplikacji**, gotowy do uruchomienia po rozpakowaniu: .exe, biblioteki, JRE (jeśli jest dołączane), zasoby. Pliki mogą leżeć bezpośrednio w katalogu głównym zipa albo w jednym katalogu `<NazwaAplikacji>/`, bo AppUpdater sam go pominie.
-3. **Plik uruchomieniowy:** w katalogu głównym aplikacji ma być `<NazwaAplikacji>-<wersja>.exe` (np. `FilmKraker-1.0.7.exe`). To moja obecna konwencja, nie zmieniaj jej.
-4. **Plik `appupdater.properties`** w katalogu głównym aplikacji (generowany przy budowaniu, kodowanie UTF-8):
+3. **Plik uruchomieniowy:** w katalogu głównym aplikacji ma być `<NazwaAplikacji>.exe` (np. `FilmKraker.exe`), **bez wersji w nazwie**, żeby skróty na pulpicie i w menu Start działały po aktualizacji. Jeśli projekt dziś tworzy `<NazwaAplikacji>-<wersja>.exe`, zmień to. Wersja trafia do `appupdater.properties` (punkt 4) i może też być w metadanych pliku .exe (np. `--app-version` w jpackage).
+4. **Plik `appupdater.properties`** w katalogu głównym aplikacji (wymagany, generowany przy budowaniu, kodowanie UTF-8):
    ```properties
    name=FilmKraker
    version=1.0.7
-   exe=FilmKraker-1.0.7.exe
+   exe=FilmKraker.exe
+   icon=appupdater/icon.png
    preserve=
    ```
    - `name` musi być identyczne z nazwą w pliku zip i z nazwą katalogu na serwerze.
+   - `icon` wskazuje ikonę aplikacji, którą AppUpdater pokazuje na liście. Przy budowaniu umieść ją w osobnym folderze `appupdater/` w katalogu głównym aplikacji jako `appupdater/icon.png`: PNG, kwadrat, najlepiej 256×256, z przezroczystym tłem, ten sam rysunek co ikona pliku .exe. Jeśli projekt ma już ikonę (np. `.ico` dla .exe albo PNG w zasobach), użyj jej (z `.ico` wybierz największy obraz i zapisz jako PNG). Jeśli projekt nie ma żadnej ikony, pomiń `icon` i napisz mi o tym w podsumowaniu.
    - `preserve` to lista wzorców (oddzielonych przecinkami) plików użytkownika w folderze aplikacji, które mają przetrwać aktualizację. Wzorce: `*` oznacza dowolne znaki w jednym katalogu, `**` dowolne znaki przez wiele katalogów, a nazwa katalogu obejmuje całą jego zawartość. Przykład: `preserve=config/**, data, *.db`.
 5. **Dane użytkownika:** najlepiej, żeby aplikacja trzymała ustawienia, bazy i logi **poza** swoim folderem, np. w `%APPDATA%\<NazwaAplikacji>\`. Jeśli dziś zapisuje je w folderze aplikacji:
    - zaproponuj przeniesienie do `%APPDATA%\<NazwaAplikacji>\` z jednorazową migracją przy starcie (jeśli w starym miejscu są dane, a w nowym nie ma, skopiuj je),

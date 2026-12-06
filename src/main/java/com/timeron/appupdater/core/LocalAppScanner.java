@@ -71,7 +71,12 @@ public final class LocalAppScanner {
                 "nazwa pliku .exe");
     }
 
+    /** {@code Nazwa.exe} (zalecane - skróty działają po aktualizacji) albo {@code Nazwa-1.2.3.exe}. */
     private Optional<Path> findExe(Path dir, String appName) throws IOException {
+        Path plain = dir.resolve(appName + ".exe");
+        if (Files.isRegularFile(plain)) {
+            return Optional.of(plain);
+        }
         try (DirectoryStream<Path> files = Files.newDirectoryStream(dir, "*.{exe,EXE,Exe}")) {
             for (Path file : files) {
                 Optional<ArtifactName> a = ArtifactName.parse(file.getFileName().toString(), "exe");

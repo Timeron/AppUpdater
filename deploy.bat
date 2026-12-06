@@ -12,16 +12,18 @@ rem    deploy.bat 1.5.0      ustawia wersje 1.5.0 (musi byc wyzsza) i buduje
 rem
 rem  Wynik (X.Y.Z = wersja z pom.xml):
 rem    target\release\AppUpdater\                 - gotowy folder aplikacji
-rem        AppUpdater-X.Y.Z.exe                   - plik uruchomieniowy (z ikona)
+rem        AppUpdater.exe                         - plik uruchomieniowy (z ikona; bez wersji
+rem                                                 w nazwie, wiec skroty dzialaja po aktualizacji)
 rem        app\, runtime\                         - aplikacja + wbudowana Java
 rem        appupdater.properties                  - opis dla AppUpdatera
+rem        appupdater\icon.png                    - ikona widoczna w AppUpdaterze
 rem    target\release\AppUpdater-X.Y.Z.zip        - paczka do rozpakowania
 rem    %RELEASES_DIR%\AppUpdater-X.Y.Z.zip        - kopia paczki we wspolnym folderze wydan
 rem                                                 (domyslnie C:\__Programowanie\__Projekty\__Releases;
 rem                                                 zmienna srodowiskowa RELEASES_DIR zmienia folder)
 rem
 rem  Zip zawiera folder AppUpdater\ - rozpakuj go np. do C:\Aplikacje\
-rem  i uruchom AppUpdater-X.Y.Z.exe. Na docelowym komputerze NIE trzeba
+rem  i uruchom AppUpdater.exe. Na docelowym komputerze NIE trzeba
 rem  instalowac Javy (jest wbudowana w folder runtime\).
 rem
 rem  Publikacja: okno "Publikowanie" w AppUpdaterze (wskaz folder RELEASES_DIR)
@@ -40,6 +42,7 @@ set "APP_NAME=AppUpdater"
 set "MAIN_MODULE=com.timeron.appupdater/com.timeron.appupdater.Launcher"
 set "RELEASE_DIR=target\release"
 set "ICON=packaging\AppUpdater.ico"
+set "APP_ICON_PNG=src\main\resources\com\timeron\appupdater\icons\icon-256.png"
 set "VERSION_PS1=%~dp0packaging\version.ps1"
 set "TAR=%SystemRoot%\System32\tar.exe"
 if not defined RELEASES_DIR set "RELEASES_DIR=C:\__Programowanie\__Projekty\__Releases"
@@ -85,7 +88,8 @@ if errorlevel 1 (
     echo [BLAD] Wersja "%VERSION%" w pom.xml musi miec postac X.Y.Z ^(same liczby, np. 1.0.0^).
     goto :fail
 )
-set "EXE_NAME=%APP_NAME%-%VERSION%"
+rem nazwa paczki zawiera wersje (wymog serwera), nazwa .exe - nie (stale skroty)
+set "PACKAGE_NAME=%APP_NAME%-%VERSION%"
 echo === Buduje %APP_NAME% %VERSION% ===
 
 rem --- 1. kompilacja, testy, zaleznosci -------------------------------------
@@ -101,7 +105,7 @@ rem --- 2. jpackage: .exe + wbudowana Java + ikona ---------------------------
 echo.
 echo [2/5] Tworzenie aplikacji .exe (jpackage)...
 "%JPACKAGE%" --type app-image ^
-    --name "%EXE_NAME%" ^
+    --name "%APP_NAME%" ^
     --app-version "%VERSION%" ^
     --vendor "Timeron" ^
     --description "AppUpdater - aktualizacja aplikacji z serwera" ^
@@ -120,22 +124,30 @@ echo.
 echo [3/5] Przygotowanie folderu %RELEASE_DIR%\%APP_NAME% ...
 if exist "%RELEASE_DIR%" rmdir /s /q "%RELEASE_DIR%"
 mkdir "%RELEASE_DIR%"
-move "target\jpackage\%EXE_NAME%" "%RELEASE_DIR%\%APP_NAME%" >nul
+move "target\jpackage\%APP_NAME%" "%RELEASE_DIR%\%APP_NAME%" >nul
 if errorlevel 1 (
     echo [BLAD] Nie udalo sie przeniesc folderu aplikacji.
+    goto :fail
+)
+rem ikona dla AppUpdatera (lista aplikacji, Publikowanie) - osobny folder appupdater\
+mkdir "%RELEASE_DIR%\%APP_NAME%\appupdater"
+copy /y "%APP_ICON_PNG%" "%RELEASE_DIR%\%APP_NAME%\appupdater\icon.png" >nul
+if errorlevel 1 (
+    echo [BLAD] Nie udalo sie skopiowac ikony %APP_ICON_PNG%.
     goto :fail
 )
 > "%RELEASE_DIR%\%APP_NAME%\appupdater.properties" (
     echo name=%APP_NAME%
     echo version=%VERSION%
-    echo exe=%EXE_NAME%.exe
+    echo exe=%APP_NAME%.exe
+    echo icon=appupdater/icon.png
     echo preserve=
 )
 
 rem --- 4. zip ---------------------------------------------------------------
 echo.
-echo [4/5] Pakowanie do %RELEASE_DIR%\%EXE_NAME%.zip ...
-"%TAR%" -a -c -f "%RELEASE_DIR%\%EXE_NAME%.zip" -C "%RELEASE_DIR%" "%APP_NAME%"
+echo [4/5] Pakowanie do %RELEASE_DIR%\%PACKAGE_NAME%.zip ...
+"%TAR%" -a -c -f "%RELEASE_DIR%\%PACKAGE_NAME%.zip" -C "%RELEASE_DIR%" "%APP_NAME%"
 if errorlevel 1 (
     echo [BLAD] Tworzenie zip nie powiodlo sie.
     goto :fail
@@ -149,7 +161,7 @@ if not exist "%RELEASES_DIR%" (
     echo [BLAD] Nie udalo sie utworzyc folderu %RELEASES_DIR%.
     goto :fail
 )
-copy /y "%RELEASE_DIR%\%EXE_NAME%.zip" "%RELEASES_DIR%\" >nul
+copy /y "%RELEASE_DIR%\%PACKAGE_NAME%.zip" "%RELEASES_DIR%\" >nul
 if errorlevel 1 (
     echo [BLAD] Nie udalo sie skopiowac paczki do %RELEASES_DIR%.
     goto :fail
@@ -158,9 +170,9 @@ if errorlevel 1 (
 echo.
 echo ===========================================================================
 echo  Gotowe: %APP_NAME% %VERSION%
-echo    Folder: %CD%\%RELEASE_DIR%\%APP_NAME%\%EXE_NAME%.exe
-echo    Paczka: %CD%\%RELEASE_DIR%\%EXE_NAME%.zip
-echo    Kopia:  %RELEASES_DIR%\%EXE_NAME%.zip
+echo    Folder: %CD%\%RELEASE_DIR%\%APP_NAME%\%APP_NAME%.exe
+echo    Paczka: %CD%\%RELEASE_DIR%\%PACKAGE_NAME%.zip
+echo    Kopia:  %RELEASES_DIR%\%PACKAGE_NAME%.zip
 echo.
 echo  Publikacja: AppUpdater -^> Publikowanie (folder %RELEASES_DIR%)
 echo              albo recznie przez SFTP do /files/%APP_NAME%/

@@ -114,6 +114,59 @@ class PublishTest {
         assertThrows(IllegalArgumentException.class, () -> PublishKey.piCommand("ssh-ed25519 AAA'; rm -rf / #"));
     }
 
+    @Test
+    void readsIconDeclaredInDescriptor() throws IOException {
+        Path zip = zip("Demo-1.0.0.zip",
+                "Demo/appupdater.properties", "name=Demo\nversion=1.0.0\nicon=appupdater/icon.png\n",
+                "Demo/appupdater/icon.png", "PNG",
+                "Demo/Demo.exe", "EXE");
+        assertEquals("PNG", new String(PackageIcon.read(zip).orElseThrow(), java.nio.charset.StandardCharsets.UTF_8));
+
+        Path noIcon = zip("Plain-2.0.0.zip",
+                "appupdater.properties", "name=Plain\nversion=2.0.0\n",
+                "Plain.exe", "EXE");
+        assertTrue(PackageIcon.read(noIcon).isEmpty());
+
+        Path missing = zip("Missing-1.0.0.zip",
+                "appupdater.properties", "name=Missing\nversion=1.0.0\nicon=appupdater/icon.png\n");
+        assertTrue(PackageIcon.read(missing).isEmpty());
+
+        Path escape = zip("Escape-1.0.0.zip",
+                "A/appupdater.properties", "icon=../secret.png\n",
+                "A/x.png", "PNG");
+        assertTrue(PackageIcon.read(escape).isEmpty());
+    }
+
+    @Test
+    void iconPathMustStayInsideApp() {
+        assertEquals("appupdater/icon.png", AppDescriptor.safeRelativePath(" appupdater\\icon.png "));
+        assertNull(AppDescriptor.safeRelativePath("../icon.png"));
+        assertNull(AppDescriptor.safeRelativePath("/icon.png"));
+        assertNull(AppDescriptor.safeRelativePath("C:/icon.png"));
+        assertNull(AppDescriptor.safeRelativePath("a//icon.png"));
+        assertNull(AppDescriptor.safeRelativePath(""));
+    }
+
+    @Test
+    void commonRoot() {
+        assertEquals("A/", PackageIcon.commonRoot(List.of("A/x.exe", "A/b/c.dll")));
+        assertEquals("", PackageIcon.commonRoot(List.of("A/x.exe", "B/c.dll")));
+        assertEquals("", PackageIcon.commonRoot(List.of("x.exe", "A/c.dll")));
+    }
+
+    /** Zip z par: nazwa wpisu, zawartość. */
+    private Path zip(String name, String... entries) throws IOException {
+        Path zip = dir.resolve(name);
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(Files.newOutputStream(zip))) {
+            for (int i = 0; i < entries.length; i += 2) {
+                out.putNextEntry(new java.util.zip.ZipEntry(entries[i]));
+                out.write(entries[i + 1].getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+        return zip;
+    }
+
     private PublishScanner.Package pkg(String name, String version) {
         return new PublishScanner.Package(name, Version.parse(version), dir.resolve(name + "-" + version + ".zip"), null);
     }

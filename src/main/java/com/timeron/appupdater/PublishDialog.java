@@ -1,6 +1,7 @@
 package com.timeron.appupdater;
 
 import com.timeron.appupdater.core.AppConfig;
+import com.timeron.appupdater.core.PackageIcon;
 import com.timeron.appupdater.core.PublishKey;
 import com.timeron.appupdater.core.PublishPlan;
 import com.timeron.appupdater.core.PublishScanner;
@@ -25,6 +26,8 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.ColumnConstraints;
@@ -35,6 +38,7 @@ import javafx.scene.layout.VBox;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,6 +46,9 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 /**
@@ -49,6 +56,9 @@ import java.util.function.Consumer;
  * z podanego folderu z plikami na serwerze i wysyła przez SFTP te, których tam jeszcze nie ma.
  */
 final class PublishDialog extends Dialog<Void> {
+
+    /** Ikona w tabeli; wczytywana w podwójnym rozmiarze - ostra przy skalowaniu ekranu 200%. */
+    private static final int ICON_SIZE = 16;
 
     private static final List<String> STATUS_STYLE_CLASSES = List.of("status-update", "status-ok", "status-muted");
 
@@ -67,6 +77,8 @@ final class PublishDialog extends Dialog<Void> {
     private final Label statusLabel = new Label();
     private final ProgressBar progress = new ProgressBar();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
+    /** Ikony aplikacji z paczek; klucz: ścieżka, rozmiar i data zmiany zipa. */
+    private final Map<String, Optional<Image>> icons = new ConcurrentHashMap<>();
 
     PublishDialog(Window owner, AppConfig config, Theme theme) {
         this.config = config;
@@ -154,6 +166,26 @@ final class PublishDialog extends Dialog<Void> {
         TableColumn<PublishPlan.Item, String> name = new TableColumn<>("Aplikacja");
         name.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().name()));
         name.setPrefWidth(170);
+        name.setCellFactory(col -> new TableCell<>() {
+            private final ImageView view = new ImageView();
+
+            {
+                view.setFitWidth(ICON_SIZE);
+                view.setFitHeight(ICON_SIZE);
+                view.setSmooth(true);
+                setGraphicTextGap(6);
+            }
+
+            @Override
+            protected void updateItem(String text, boolean empty) {
+                super.updateItem(text, empty);
+                PublishPlan.Item item = empty ? null : getTableRow().getItem();
+                setText(empty ? null : text);
+                Image icon = item == null ? null : icons.getOrDefault(iconKey(item.pkg()), Optional.empty()).orElse(null);
+                view.setImage(icon);
+                setGraphic(icon == null ? null : view);
+            }
+        });
         TableColumn<PublishPlan.Item, String> version = new TableColumn<>("Wersja");
         version.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().version().toString()));
         version.setPrefWidth(90);
@@ -310,6 +342,8 @@ final class PublishDialog extends Dialog<Void> {
             protected CheckResult call() throws Exception {
                 updateMessage("Przeglądanie folderu…");
                 PublishScanner.Result local = new PublishScanner().scan(dir);
+                updateMessage("Odczyt ikon aplikacji…");
+                loadIcons(local.packages());
                 updateMessage("Pobieranie listy plików z serwera…");
                 List<PublishPlan.RemoteFile> remote = PublishPlan.parseListing(publisher.listZips());
                 return new CheckResult(PublishPlan.plan(local.packages(), remote), local.warnings());
@@ -379,6 +413,28 @@ final class PublishDialog extends Dialog<Void> {
             check("Wysłano: " + ok + (errors.isEmpty() ? "" : ", błędy: " + errors.size())
                     + ". Serwer dopisze je do index.json w ciągu 1–2 minut.");
         });
+    }
+
+    // ------------------------------------------------------------------ ikony
+
+    private static String iconKey(PublishScanner.Package pkg) {
+        File zip = pkg.zip().toFile();
+        return zip.getAbsolutePath() + "|" + zip.length() + "|" + zip.lastModified();
+    }
+
+    /** Wczytuje ikony z paczek (tylko nowych lub zmienionych; icon= w appupdater.properties). Poza wątkiem UI. */
+    private void loadIcons(List<PublishScanner.Package> packages) {
+        for (PublishScanner.Package pkg : packages) {
+            icons.computeIfAbsent(iconKey(pkg), key -> {
+                try {
+                    return PackageIcon.read(pkg.zip())
+                            .map(bytes -> new Image(new ByteArrayInputStream(bytes), ICON_SIZE * 2, ICON_SIZE * 2, true, true))
+                            .filter(image -> !image.isError());
+                } catch (IOException | RuntimeException e) {
+                    return Optional.empty(); // ikona to tylko ozdoba
+                }
+            });
+        }
     }
 
     // ------------------------------------------------------------------ pomocnicze
