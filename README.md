@@ -113,7 +113,8 @@ Każda aplikacja publikowana na serwerze musi spełniać kilka zasad:
    preserve=config/**, data, *.db
    ```
    `icon` (opcjonalne) to ikona aplikacji w PNG (kwadrat, najlepiej 256×256), trzymana w osobnym folderze
-   `appupdater/` w paczce. AppUpdater pokazuje ją w oknie „Publikowanie”, czytając z zipa tylko ten jeden plik.
+   `appupdater/` w paczce. AppUpdater pokazuje ją na liście aplikacji w głównym oknie oraz w oknie „Publikowanie”
+   (tam czyta z zipa tylko ten jeden plik).
    `preserve` to pliki użytkownika, które mają przetrwać aktualizację. Wzorce: `*` oznacza dowolne znaki w jednym
    katalogu, `**` dowolne znaki przez wiele katalogów, a nazwa katalogu obejmuje całą jego zawartość.
 5. **Dane użytkownika:** najlepiej trzymać je poza folderem aplikacji (np. `%APPDATA%\<Nazwa>\`).

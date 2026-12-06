@@ -44,7 +44,9 @@ public final class LocalAppScanner {
         if (descriptor.isPresent() && descriptor.get().name() != null && descriptor.get().version() != null) {
             AppDescriptor d = descriptor.get();
             Path exe = d.exe() != null ? dir.resolve(d.exe()) : findExe(dir, d.name()).orElse(null);
-            return new LocalApp(d.name(), d.version(), dir, exe, preserve, AppDescriptor.FILE_NAME);
+            Path icon = d.icon() == null ? null : dir.resolve(d.icon());
+            return new LocalApp(d.name(), d.version(), dir, exe, preserve, AppDescriptor.FILE_NAME,
+                    icon != null && Files.isRegularFile(icon) ? icon : null);
         }
 
         List<Exe> exes = new ArrayList<>();

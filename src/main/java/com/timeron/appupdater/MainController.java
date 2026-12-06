@@ -26,10 +26,12 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
+import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 
 import java.io.IOException;
@@ -41,7 +43,9 @@ import java.nio.channels.UnresolvedAddressException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -53,6 +57,7 @@ public class MainController {
     @FXML private Button restoreButton;
     @FXML private Button settingsButton;
     @FXML private Button publishButton;
+    @FXML private Button themeButton;
     @FXML private TableView<AppStatus> table;
     @FXML private TableColumn<AppStatus, String> nameColumn;
     @FXML private TableColumn<AppStatus, String> folderColumn;
@@ -66,18 +71,25 @@ public class MainController {
     @FXML private Label selfUpdateLabel;
     @FXML private Button selfUpdateButton;
 
+    /** Ikony przełącznika motywu (siatka 24x24). */
+    private static final String SUN_ICON = "M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10z"
+            + "M11 1h2v3h-2z M11 20h2v3h-2z M1 11h3v2H1z M20 11h3v2h-3z"
+            + "M4.22 5.64l1.42-1.42 2.12 2.12-1.42 1.42z M16.24 17.66l1.42-1.42 2.12 2.12-1.42 1.42z"
+            + "M4.22 18.36l2.12-2.12 1.42 1.42-2.12 2.12z M16.24 6.34l2.12-2.12 1.42 1.42-2.12 2.12z";
+    private static final String MOON_ICON = "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z";
+
     /** {@code null}, gdy AppUpdater nie działa jako spakowany .exe (np. z IDE). */
     private final SelfUpdater selfUpdater = SelfUpdater.detect().orElse(null);
     /** Nowsza wersja AppUpdatera na serwerze albo {@code null}. */
     private RemoteApp selfRemote;
 
-    private static final List<String> STATUS_STYLE_CLASSES =
-            List.of("status-update", "status-ok", "status-new", "status-warn", "status-muted");
 
     private final ObservableList<AppStatus> rows = FXCollections.observableArrayList();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
     /** Ostatnia lista z serwera; {@code null} = serwer jeszcze nie był sprawdzany. */
     private List<RemoteApp> lastRemote;
+    /** Ikony aplikacji (appupdater/icon.png); czyszczone przy każdym przeglądaniu folderu. */
+    private final Map<Path, Image> icons = new HashMap<>();
     private final ObjectProperty<Optional<LocalApp>> selectedBackup = new SimpleObjectProperty<>(Optional.empty());
 
     private Stage stage;
@@ -88,6 +100,7 @@ public class MainController {
         table.setItems(rows);
         nameColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
                 c.getValue().name() + (isSelf(c.getValue()) ? "  (ten program)" : "")));
+        nameColumn.setCellFactory(col -> new IconNameCell<>(this::iconOf));
         folderColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
                 c.getValue().local() == null ? "" : c.getValue().local().folder().getFileName().toString()));
         localVersionColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
@@ -96,30 +109,13 @@ public class MainController {
         remoteVersionColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
                 c.getValue().remote() == null ? "—" : c.getValue().remote().version().toString()));
         statusColumn.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().state()));
-        statusColumn.setCellFactory(col -> new TableCell<>() {
-            {
-                getStyleClass().add("status-cell");
-            }
-
-            @Override
-            protected void updateItem(AppStatus.State state, boolean empty) {
-                super.updateItem(state, empty);
-                getStyleClass().removeAll(STATUS_STYLE_CLASSES);
-                if (empty || state == null) {
-                    setText(null);
-                    return;
-                }
-                setText(state.label());
-                // kolory w css/app.css i css/dark.css
-                getStyleClass().add(switch (state) {
-                    case UPDATE_AVAILABLE -> "status-update";
-                    case UP_TO_DATE -> "status-ok";
-                    case NOT_INSTALLED -> "status-new";
-                    case UNKNOWN_VERSION, LOCAL_NEWER -> "status-warn";
-                    default -> "status-muted";
-                });
-            }
-        });
+        statusColumn.setCellFactory(col -> new StatusCell<>(AppStatus.State::label, state -> switch (state) {
+            case UPDATE_AVAILABLE -> "status-update";
+            case UP_TO_DATE -> "status-ok";
+            case NOT_INSTALLED -> "status-new";
+            case UNKNOWN_VERSION, LOCAL_NEWER -> "status-warn";
+            default -> "status-muted";
+        }));
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, old, selected) -> showDetails(selected));
 
@@ -141,6 +137,33 @@ public class MainController {
         this.stage = stage;
         this.config = config;
         theme().applyTo(stage.getScene());
+        updateThemeButton();
+    }
+
+    /** Szybkie przełączenie motywu jasny/ciemny z paska narzędzi; wybór jest zapisywany w ustawieniach. */
+    @FXML
+    private void onToggleTheme() {
+        Theme next = theme() == Theme.DARK ? Theme.LIGHT : Theme.DARK;
+        config.setTheme(next.id());
+        next.applyTo(stage.getScene());
+        updateThemeButton();
+        try {
+            config.save();
+        } catch (IOException e) {
+            showError("Nie udało się zapisać ustawień", describe(e));
+        }
+    }
+
+    /** Przycisk pokazuje motyw, na który przełączy: słońce w ciemnym, księżyc w jasnym. */
+    private void updateThemeButton() {
+        boolean dark = theme() == Theme.DARK;
+        SVGPath icon = new SVGPath();
+        icon.setContent(dark ? SUN_ICON : MOON_ICON);
+        icon.getStyleClass().add("icon");
+        String tip = dark ? "Przełącz na motyw jasny" : "Przełącz na motyw ciemny";
+        themeButton.setGraphic(icon);
+        themeButton.setTooltip(new Tooltip(tip));
+        themeButton.setAccessibleText(tip);
     }
 
     private Theme theme() {
@@ -463,6 +486,7 @@ public class MainController {
     }
 
     private void setRows(List<AppStatus> statuses) {
+        icons.clear(); // ikona mogła się zmienić po aktualizacji
         AppStatus selected = table.getSelectionModel().getSelectedItem();
         rows.setAll(statuses);
         if (selected != null) {
@@ -472,6 +496,16 @@ public class MainController {
                     .ifPresent(s -> table.getSelectionModel().select(s));
         }
         showDetails(table.getSelectionModel().getSelectedItem());
+    }
+
+    /** Ikona aplikacji albo {@code null}; wczytywana w tle, pokazuje się, gdy będzie gotowa. */
+    private Image iconOf(AppStatus s) {
+        Path icon = s.local() == null ? null : s.local().icon();
+        if (icon == null) {
+            return null;
+        }
+        int size = IconNameCell.SIZE * 2;
+        return icons.computeIfAbsent(icon, p -> new Image(p.toUri().toString(), size, size, true, true, true));
     }
 
     private void showDetails(AppStatus s) {
@@ -573,6 +607,7 @@ public class MainController {
         boolean saved = dialog.showAndWait().orElse(false);
         if (saved) {
             theme().applyTo(stage.getScene());
+            updateThemeButton();
             try {
                 config.save();
             } catch (IOException e) {

@@ -13,8 +13,15 @@ import java.util.List;
  * @param exe      plik uruchomieniowy albo {@code null}
  * @param preserve wzorce plików użytkownika, które mają przetrwać aktualizację
  * @param source   skąd pochodzi informacja o wersji (do wyświetlenia)
+ * @param icon     ikona aplikacji ({@code icon=} w {@code appupdater.properties}) albo {@code null}
  */
-public record LocalApp(String name, Version version, Path folder, Path exe, List<String> preserve, String source) {
+public record LocalApp(String name, Version version, Path folder, Path exe, List<String> preserve, String source,
+                       Path icon) {
+
+    /** Aplikacja bez ikony. */
+    public LocalApp(String name, Version version, Path folder, Path exe, List<String> preserve, String source) {
+        this(name, version, folder, exe, preserve, source, null);
+    }
 
     public boolean hasVersion() {
         return version != null;

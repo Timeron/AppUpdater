@@ -21,13 +21,11 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.input.ClipboardContent;
 import javafx.scene.input.Clipboard;
 import javafx.scene.layout.ColumnConstraints;
@@ -57,10 +55,6 @@ import java.util.function.Consumer;
  */
 final class PublishDialog extends Dialog<Void> {
 
-    /** Ikona w tabeli; wczytywana w podwójnym rozmiarze - ostra przy skalowaniu ekranu 200%. */
-    private static final int ICON_SIZE = 16;
-
-    private static final List<String> STATUS_STYLE_CLASSES = List.of("status-update", "status-ok", "status-muted");
 
     private final AppConfig config;
     private final Theme theme;
@@ -166,26 +160,8 @@ final class PublishDialog extends Dialog<Void> {
         TableColumn<PublishPlan.Item, String> name = new TableColumn<>("Aplikacja");
         name.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().name()));
         name.setPrefWidth(170);
-        name.setCellFactory(col -> new TableCell<>() {
-            private final ImageView view = new ImageView();
-
-            {
-                view.setFitWidth(ICON_SIZE);
-                view.setFitHeight(ICON_SIZE);
-                view.setSmooth(true);
-                setGraphicTextGap(6);
-            }
-
-            @Override
-            protected void updateItem(String text, boolean empty) {
-                super.updateItem(text, empty);
-                PublishPlan.Item item = empty ? null : getTableRow().getItem();
-                setText(empty ? null : text);
-                Image icon = item == null ? null : icons.getOrDefault(iconKey(item.pkg()), Optional.empty()).orElse(null);
-                view.setImage(icon);
-                setGraphic(icon == null ? null : view);
-            }
-        });
+        name.setCellFactory(col -> new IconNameCell<>(
+                item -> icons.getOrDefault(iconKey(item.pkg()), Optional.empty()).orElse(null)));
         TableColumn<PublishPlan.Item, String> version = new TableColumn<>("Wersja");
         version.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().version().toString()));
         version.setPrefWidth(90);
@@ -196,24 +172,8 @@ final class PublishDialog extends Dialog<Void> {
         TableColumn<PublishPlan.Item, PublishPlan.State> status = new TableColumn<>("Status");
         status.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().state()));
         status.setPrefWidth(230);
-        status.setCellFactory(col -> new TableCell<>() {
-            {
-                getStyleClass().add("status-cell");
-            }
-
-            @Override
-            protected void updateItem(PublishPlan.State state, boolean empty) {
-                super.updateItem(state, empty);
-                getStyleClass().removeAll(STATUS_STYLE_CLASSES);
-                if (empty || state == null) {
-                    setText(null);
-                    return;
-                }
-                setText(state.label());
-                getStyleClass().add(state.upload() ? "status-update"
-                        : state == PublishPlan.State.ON_SERVER ? "status-ok" : "status-muted");
-            }
-        });
+        status.setCellFactory(col -> new StatusCell<>(PublishPlan.State::label, state -> state.upload() ? "status-update"
+                : state == PublishPlan.State.ON_SERVER ? "status-ok" : "status-muted"));
         TableColumn<PublishPlan.Item, String> file = new TableColumn<>("Plik");
         file.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(relative(c.getValue().pkg().zip())
                 + (c.getValue().pkg().notes() != null ? "  (+ opis zmian)" : "")));
@@ -428,7 +388,7 @@ final class PublishDialog extends Dialog<Void> {
             icons.computeIfAbsent(iconKey(pkg), key -> {
                 try {
                     return PackageIcon.read(pkg.zip())
-                            .map(bytes -> new Image(new ByteArrayInputStream(bytes), ICON_SIZE * 2, ICON_SIZE * 2, true, true))
+                            .map(bytes -> new Image(new ByteArrayInputStream(bytes), IconNameCell.SIZE * 2, IconNameCell.SIZE * 2, true, true))
                             .filter(image -> !image.isError());
                 } catch (IOException | RuntimeException e) {
                     return Optional.empty(); // ikona to tylko ozdoba

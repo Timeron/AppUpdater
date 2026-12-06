@@ -1,35 +1,300 @@
 /*
- * Style wspólne dla obu motywów. Motyw jasny = Modena + ten plik,
- * motyw ciemny = Modena + ten plik + dark.css (nadpisuje kolory).
+ * Wygląd aplikacji (oba motywy). Motyw jasny = Modena + ten plik,
+ * motyw ciemny = Modena + ten plik + dark.css, który podmienia tylko zmienne kolorów (-c-*).
  */
 
-/* --- statusy w tabeli --- */
-.status-update { -fx-text-fill: #c0570a; -fx-font-weight: bold; }
-.status-ok     { -fx-text-fill: #1e8449; }
-.status-new    { -fx-text-fill: #2471a3; }
-.status-warn   { -fx-text-fill: #9a7d0a; }
-.status-muted  { -fx-text-fill: #7f8c8d; }
+/* ===== zmienne kolorów: motyw jasny ===== */
+.root {
+    -c-bg: #f4f5f7;            /* tło okna */
+    -c-surface: #ffffff;       /* karty: tabela, szczegóły, pasek narzędzi */
+    -c-surface-2: #f0f1f4;     /* przyciski, ścieżki */
+    -c-border: #dfe2e7;
+    -c-border-soft: #eceef1;   /* linie między wierszami */
+    -c-text: #1f2328;
+    -c-text-muted: #6b7280;
+    -c-hover: #eef1f6;
+    -c-selection: #dce8fc;
+    -c-accent: #2f6fd6;
+    -c-accent-hover: #3b7bea;
+    -c-scroll: #c3c7cf;
 
-/* w zaznaczonym wierszu tekst w kolorze zaznaczenia (czytelny na tle akcentu) */
-.table-row-cell:selected .status-cell {
-    -fx-text-fill: -fx-selection-bar-text;
+    -c-update: #b5520a;  -c-update-bg: #fdecdc;
+    -c-ok: #1a7f45;      -c-ok-bg: #e2f4e9;
+    -c-new: #1f6fb2;     -c-new-bg: #e1eefa;
+    -c-warn: #8a6d00;    -c-warn-bg: #fbf3d0;
+    -c-muted: #6b7280;   -c-muted-bg: #eef0f3;
+    -c-error: #c0392b;
+
+    -c-banner: #fff4d6;  -c-banner-border: #f0c36d;  -c-banner-text: #5c4400;
+
+    /* kolory bazowe Modeny (z nich liczone są pozostałe kontrolki) */
+    -fx-accent: -c-accent;
+    -fx-default-button: -c-accent;
+    -fx-focus-color: -c-accent;
+    -fx-faint-focus-color: transparent;
+
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-background-color: -c-bg;
 }
 
-/* --- pasek "dostępna nowa wersja AppUpdatera" --- */
-.self-update-bar {
-    -fx-background-color: #fff4d6;
-    -fx-border-color: #f0c36d;
+/* ===== przyciski: płaskie, zaokrąglone ===== */
+.button {
+    -fx-background-color: -c-surface-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 6;
+    -fx-padding: 5 12 5 12;
+    -fx-text-fill: -c-text;
+    -fx-cursor: hand;
+}
+.button:hover   { -fx-background-color: -c-hover; }
+.button:pressed { -fx-background-color: -c-border; }
+.button:focused { -fx-border-color: -c-accent; }
+
+/* przycisk główny (domyślny) w kolorze akcentu */
+.button:default {
+    -fx-background-color: -c-accent;
+    -fx-border-color: -c-accent;
+    -fx-text-fill: #ffffff;
+}
+.button:default:hover   { -fx-background-color: -c-accent-hover; -fx-border-color: -c-accent-hover; }
+.button:default:pressed { -fx-background-color: derive(-c-accent, -12%); }
+.button:default:focused { -fx-border-color: derive(-c-accent, 35%); }
+
+/* przycisk z samą ikoną (przełącznik motywu) */
+.icon-button {
+    -fx-padding: 5 8 5 8;
+}
+.icon-button .icon {
+    -fx-fill: -c-text;
+    -fx-scale-x: 0.75;
+    -fx-scale-y: 0.75;
+}
+
+/* ===== pasek narzędzi ===== */
+.app-toolbar {
+    -fx-background-color: -c-surface;
+    -fx-border-color: -c-border;
     -fx-border-width: 0 0 1 0;
+    -fx-padding: 10 14 10 14;
+    -fx-spacing: 8;
+}
+.app-toolbar .separator .line {
+    -fx-border-color: -c-border;
+    -fx-border-width: 0 1 0 0;
+}
+
+/* ===== układ: karty na tle okna ===== */
+.content-split {
+    -fx-background-color: -c-bg;
+    -fx-background-insets: 0;
+    -fx-padding: 12 14 0 14;
+}
+.content-split > .split-pane-divider {
+    -fx-background-color: transparent;
+    -fx-padding: 5 0 5 0;
+}
+
+/* ===== tabela ===== */
+.table-view {
+    -fx-background-color: -c-surface;
+    -fx-background-insets: 0;
+    -fx-background-radius: 8;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 8;
+    -fx-padding: 1;
+    -fx-table-cell-border-color: transparent;
+}
+.table-view:focused {
+    -fx-background-color: -c-surface;
+    -fx-background-insets: 0;
+}
+.table-view .column-header-background {
+    -fx-background-color: -c-surface;
+    -fx-background-radius: 8 8 0 0;
+}
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: transparent;
+    -fx-border-color: -c-border;
+    -fx-border-width: 0 0 1 0;
+    -fx-size: 34;
+}
+.table-view .column-header .label {
+    -fx-text-fill: -c-text-muted;
+    -fx-font-weight: normal;
+    -fx-font-size: 12px;
+    -fx-alignment: center-left;
+    -fx-padding: 0 10 0 10;
+}
+.table-view .placeholder .label {
+    -fx-text-fill: -c-text-muted;
+}
+.table-view .corner {
+    -fx-background-color: transparent;
+}
+
+.table-row-cell {
+    -fx-cell-size: 38;
+    -fx-background-color: -c-surface;
+    -fx-background-insets: 0;
+    -fx-border-color: -c-border-soft;
+    -fx-border-width: 0 0 1 0;
+    -fx-text-background-color: -c-text;
+}
+.table-row-cell:empty {
+    -fx-border-color: transparent;
+}
+.table-row-cell:filled:hover {
+    -fx-background-color: -c-hover;
+}
+.table-row-cell:filled:selected,
+.table-row-cell:filled:selected:hover {
+    -fx-background-color: -c-selection;
+    -fx-text-background-color: -c-text;
+}
+.table-cell {
+    -fx-padding: 0 10 0 10;
+    -fx-alignment: center-left;
+    -fx-border-color: transparent;
+}
+
+/* ===== statusy: plakietki ===== */
+.badge {
+    -fx-padding: 2 10 2 10;
+    -fx-background-radius: 10;
+    -fx-font-size: 12px;
+}
+.status-update { -fx-text-fill: -c-update; -fx-background-color: -c-update-bg; -fx-font-weight: bold; }
+.status-ok     { -fx-text-fill: -c-ok;     -fx-background-color: -c-ok-bg; }
+.status-new    { -fx-text-fill: -c-new;    -fx-background-color: -c-new-bg; }
+.status-warn   { -fx-text-fill: -c-warn;   -fx-background-color: -c-warn-bg; }
+.status-muted  { -fx-text-fill: -c-muted;  -fx-background-color: -c-muted-bg; }
+
+/* ===== pola tekstowe ===== */
+.text-field,
+.password-field {
+    -fx-background-color: -c-border, -c-surface;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 6, 5;
+    -fx-padding: 6 8 6 8;
+    -fx-text-fill: -c-text;
+    -fx-prompt-text-fill: -c-text-muted;
+}
+.text-field:focused,
+.password-field:focused {
+    -fx-background-color: -c-accent, -c-surface;
+    -fx-background-insets: 0, 1.5;
+}
+
+.text-area {
+    -fx-background-color: -c-border, -c-surface;
+    -fx-background-insets: 0, 1;
+    -fx-background-radius: 8, 7;
+    -fx-padding: 1; /* ramka (pierwsza warstwa tła) widoczna dookoła */
+    -fx-text-fill: -c-text;
+    -fx-prompt-text-fill: -c-text-muted;
+}
+.text-area:focused {
+    -fx-background-color: -c-border, -c-surface;
+    -fx-background-insets: 0, 1;
+}
+.text-area .scroll-pane,
+.text-area .scroll-pane > .viewport {
+    -fx-background-color: transparent;
+}
+.text-area .content {
+    -fx-background-color: -c-surface;
+    -fx-background-radius: 7;
+    -fx-padding: 8 10 8 10;
+}
+
+.combo-box-base {
+    -fx-background-radius: 6;
+}
+
+/* szczegóły aplikacji i dziennik: czcionka o stałej szerokości (wyrównane kolumny) */
+.details {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 12px;
+}
+
+/* ===== paski przewijania: cienkie, bez strzałek ===== */
+.scroll-bar {
+    -fx-background-color: transparent;
+}
+.scroll-bar .thumb {
+    -fx-background-color: -c-scroll;
+    -fx-background-insets: 3;
+    -fx-background-radius: 6;
+}
+.scroll-bar .thumb:hover {
+    -fx-background-color: derive(-c-scroll, -15%);
+}
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+.scroll-bar .increment-arrow,
+.scroll-bar .decrement-arrow {
+    -fx-shape: " ";
+    -fx-padding: 0;
+}
+.scroll-bar:vertical   { -fx-pref-width: 12; }
+.scroll-bar:horizontal { -fx-pref-height: 12; }
+
+/* ===== pasek postępu ===== */
+.progress-bar .track {
+    -fx-background-color: -c-surface-2;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+}
+.progress-bar .bar {
+    -fx-background-color: -c-accent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-padding: 3;
+}
+
+/* ===== pasek stanu na dole ===== */
+.status-bar {
+    -fx-padding: 8 14 8 14;
+}
+.status-bar .label {
+    -fx-text-fill: -c-text-muted;
+}
+
+/* ===== pasek "dostępna nowa wersja AppUpdatera" ===== */
+.self-update-bar {
+    -fx-background-color: -c-banner;
+    -fx-border-color: -c-banner-border;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 8 14 8 14;
 }
 .self-update-bar .label {
-    -fx-text-fill: #5c4400;
+    -fx-text-fill: -c-banner-text;
 }
 
-/* --- komunikaty (np. test połączenia) --- */
-.message-ok    { -fx-text-fill: #1e8449; }
-.message-error { -fx-text-fill: #c0392b; }
-
-/* --- szczegóły aplikacji: czcionka o stałej szerokości (wyrównane kolumny) --- */
-.details {
-    -fx-font-family: "Consolas", "Cascadia Mono", monospace;
+/* ===== okna dialogowe ===== */
+.dialog-pane {
+    -fx-background-color: -c-bg;
 }
+.dialog-pane > .header-panel {
+    -fx-background-color: -c-surface;
+    -fx-border-color: -c-border;
+    -fx-border-width: 0 0 1 0;
+}
+.dialog-pane > .header-panel .label {
+    -fx-text-fill: -c-text;
+    -fx-font-size: 14px;
+}
+.dialog-pane > .content.label {
+    -fx-text-fill: -c-text;
+}
+
+/* ===== komunikaty (np. test połączenia) ===== */
+.message-ok    { -fx-text-fill: -c-ok; }
+.message-error { -fx-text-fill: -c-error; }

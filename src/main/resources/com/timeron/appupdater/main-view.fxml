@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ProgressBar?>
@@ -19,13 +18,14 @@
             fx:controller="com.timeron.appupdater.MainController">
     <top>
         <VBox>
-            <ToolBar>
+            <ToolBar styleClass="app-toolbar">
                 <Button fx:id="checkButton" text="Sprawdź aktualizacje" onAction="#onCheck" defaultButton="true"/>
                 <Separator/>
                 <Button fx:id="updateSelectedButton" text="Aktualizuj zaznaczoną" onAction="#onUpdateSelected"/>
                 <Button fx:id="updateAllButton" text="Aktualizuj wszystkie" onAction="#onUpdateAll"/>
                 <Button fx:id="restoreButton" text="Przywróć poprzednią wersję" onAction="#onRestore"/>
                 <Pane HBox.hgrow="ALWAYS"/>
+                <Button fx:id="themeButton" onAction="#onToggleTheme" styleClass="icon-button"/>
                 <Button fx:id="publishButton" text="Publikowanie" onAction="#onPublish"/>
                 <Button fx:id="settingsButton" text="Ustawienia" onAction="#onSettings"/>
                 <Button text="O programie" onAction="#onAbout"/>
@@ -33,16 +33,13 @@
             <!-- pasek widoczny, gdy na serwerze jest nowsza wersja samego AppUpdatera -->
             <HBox fx:id="selfUpdateBar" spacing="12" alignment="CENTER_LEFT" visible="false" managed="false"
                   styleClass="self-update-bar">
-                <padding>
-                    <Insets top="6" right="10" bottom="6" left="10"/>
-                </padding>
                 <Label fx:id="selfUpdateLabel" wrapText="true" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
                 <Button fx:id="selfUpdateButton" text="Zaktualizuj AppUpdatera" onAction="#onSelfUpdate"/>
             </HBox>
         </VBox>
     </top>
     <center>
-        <SplitPane orientation="VERTICAL" dividerPositions="0.72">
+        <SplitPane orientation="VERTICAL" dividerPositions="0.72" styleClass="content-split">
             <TableView fx:id="table">
                 <columns>
                     <TableColumn fx:id="nameColumn" text="Aplikacja" prefWidth="200"/>
@@ -60,10 +57,7 @@
         </SplitPane>
     </center>
     <bottom>
-        <HBox spacing="10" alignment="CENTER_LEFT">
-            <padding>
-                <Insets top="6" right="10" bottom="6" left="10"/>
-            </padding>
+        <HBox spacing="10" alignment="CENTER_LEFT" styleClass="status-bar">
             <ProgressBar fx:id="progressBar" prefWidth="220" visible="false" managed="false"/>
             <Label fx:id="statusLabel"/>
         </HBox>

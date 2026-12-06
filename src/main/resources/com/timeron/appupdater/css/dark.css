@@ -1,77 +1,39 @@
 /*
- * Motyw ciemny. Modena wylicza większość kolorów (tekst, obramowania, nagłówki,
- * paski przewijania) z kilku kolorów bazowych, więc wystarczy je podmienić.
+ * Motyw ciemny: podmienia tylko zmienne kolorów z app.css oraz kolory bazowe Modeny
+ * (z nich Modena liczy tekst, obramowania i pozostałe kontrolki).
  */
 .root {
-    -fx-base: #2b2d30;
-    -fx-background: #1e1f22;
-    -fx-control-inner-background: #232427;
-    -fx-control-inner-background-alt: #27292c;
+    -c-bg: #1b1c1f;
+    -c-surface: #232428;
+    -c-surface-2: #2b2d31;
+    -c-border: #36383d;
+    -c-border-soft: #2c2e32;
+    -c-text: #e6e7ea;
+    -c-text-muted: #9a9da3;
+    -c-hover: #2c2f35;
+    -c-selection: #283a5a;
+    -c-accent: #3d7eea;
+    -c-accent-hover: #4f8cf2;
+    -c-scroll: #4a4d54;
 
-    -fx-accent: #2f6fd6;
-    -fx-default-button: #2f6fd6;
-    -fx-focus-color: #4a8df8;
-    -fx-faint-focus-color: #4a8df822;
+    -c-update: #ffa24c;  -c-update-bg: #3d2a17;
+    -c-ok: #5fd38d;      -c-ok-bg: #1d3628;
+    -c-new: #63b3ed;     -c-new-bg: #1c3045;
+    -c-warn: #f4d35e;    -c-warn-bg: #383117;
+    -c-muted: #9a9da3;   -c-muted-bg: #2b2d31;
+    -c-error: #ff6b6b;
+
+    -c-banner: #3b3220;  -c-banner-border: #6b5a2e;  -c-banner-text: #f5e1a4;
+
+    -fx-base: #2b2d31;
+    -fx-background: #1b1c1f;
+    -fx-control-inner-background: #232428;
+    -fx-control-inner-background-alt: #232428;
     -fx-selection-bar-non-focused: #3a3d42;
     -fx-selection-bar-text: #ffffff;
 }
 
-/* przycisk domyślny (niebieski) - biały tekst */
-.button:default {
-    -fx-text-fill: #ffffff;
-}
-
-/* pola tekstowe i obszary tekstu */
 .text-input {
-    -fx-prompt-text-fill: #7c7f85;
-    -fx-highlight-fill: #2f6fd6;
+    -fx-highlight-fill: -c-accent;
     -fx-highlight-text-fill: #ffffff;
 }
-
-/* tabela: delikatne linie siatki zamiast jasnych */
-.table-view {
-    -fx-table-cell-border-color: #303236;
-}
-.table-view .column-header,
-.table-view .filler,
-.table-view .column-header-background {
-    -fx-background-color: #2b2d30;
-}
-.table-view .column-header .label {
-    -fx-text-fill: #d0d0d0;
-}
-.table-view .placeholder .label {
-    -fx-text-fill: #8c8f94;
-}
-
-/* okna dialogowe: nagłówek nieco jaśniejszy od tła */
-.dialog-pane > .header-panel {
-    -fx-background-color: #2b2d30;
-}
-.dialog-pane > .header-panel .label {
-    -fx-text-fill: #e6e6e6;
-}
-
-/* --- statusy w tabeli (jaśniejsze odcienie na ciemnym tle) --- */
-.status-update { -fx-text-fill: #ffa24c; }
-.status-ok     { -fx-text-fill: #5fd38d; }
-.status-new    { -fx-text-fill: #63b3ed; }
-.status-warn   { -fx-text-fill: #f4d35e; }
-.status-muted  { -fx-text-fill: #8c8f94; }
-
-.table-row-cell:selected .status-cell {
-    -fx-text-fill: #ffffff;
-}
-
-/* --- pasek "dostępna nowa wersja AppUpdatera" --- */
-.self-update-bar {
-    -fx-background-color: #3b3220;
-    -fx-border-color: #6b5a2e;
-}
-.self-update-bar .label {
-    -fx-text-fill: #f5e1a4;
-}
-
-/* --- komunikaty --- */
-.message-ok    { -fx-text-fill: #5fd38d; }
-.message-error { -fx-text-fill: #ff6b6b; }
