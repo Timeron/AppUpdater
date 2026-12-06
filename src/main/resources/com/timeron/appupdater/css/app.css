@@ -295,6 +295,103 @@
     -fx-text-fill: -c-text;
 }
 
+/* ===== instrukcja aplikacji (Markdown, ManualWindow) ===== */
+.manual-scroll,
+.manual-scroll > .viewport {
+    -fx-background-color: -c-surface;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+.markdown .md-text {
+    -fx-fill: -c-text;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+}
+.markdown .md-bold        { -fx-font-weight: bold; }
+.markdown .md-italic      { -fx-font-style: italic; }
+.markdown .md-bold-italic { -fx-font-weight: bold; -fx-font-style: italic; }
+.markdown .md-muted       { -fx-fill: -c-text-muted; }
+.markdown .md-link        { -fx-fill: -c-accent; -fx-underline: true; }
+.markdown .md-link:hover  { -fx-fill: -c-accent-hover; }
+
+.markdown .md-p { -fx-line-spacing: 3; }
+
+.markdown .md-heading { -fx-padding: 8 0 0 0; }
+.markdown .md-h1 .md-text { -fx-font-size: 26px; -fx-font-weight: bold; }
+.markdown .md-h2 .md-text { -fx-font-size: 21px; -fx-font-weight: bold; }
+.markdown .md-h3 .md-text { -fx-font-size: 17px; -fx-font-weight: bold; }
+.markdown .md-h4 .md-text,
+.markdown .md-h5 .md-text,
+.markdown .md-h6 .md-text { -fx-font-size: 14px; -fx-font-weight: bold; }
+.markdown .md-h1 {
+    -fx-border-color: -c-border;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 0 0 8 0;
+}
+.markdown .md-h2 {
+    -fx-border-color: -c-border-soft;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 10 0 6 0;
+}
+
+.markdown .md-code {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 13px;
+    -fx-text-fill: -c-text;
+    -fx-background-color: -c-surface-2;
+    -fx-background-radius: 4;
+    -fx-padding: 0 4 0 4;
+}
+.markdown .md-codeblock {
+    -fx-background-color: -c-surface-2;
+    -fx-background-radius: 6;
+    -fx-border-color: -c-border;
+    -fx-border-radius: 6;
+    -fx-padding: 10 12 10 12;
+}
+.markdown .md-codeblock-text {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 13px;
+}
+
+.markdown .md-quote {
+    -fx-border-color: -c-accent;
+    -fx-border-width: 0 0 0 3;
+    -fx-padding: 4 0 4 14;
+}
+.markdown .md-quote .md-text { -fx-fill: -c-text-muted; }
+
+.markdown .md-list { -fx-padding: 0 0 0 6; }
+.markdown .md-list-marker {
+    -fx-text-fill: -c-text-muted;
+    -fx-font-size: 14px;
+}
+
+.markdown .md-rule {
+    -fx-min-height: 1;
+    -fx-pref-height: 1;
+    -fx-max-height: 1;
+    -fx-background-color: -c-border;
+}
+
+.markdown .md-table-scroll,
+.markdown .md-table-scroll > .viewport {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+.markdown .md-table {
+    -fx-border-color: -c-border;
+    -fx-border-width: 1 0 0 1;
+}
+.markdown .md-cell-box {
+    -fx-border-color: -c-border;
+    -fx-border-width: 0 1 1 0;
+    -fx-padding: 6 10 6 10;
+}
+.markdown .md-th { -fx-background-color: -c-surface-2; }
+.markdown .md-th .md-text { -fx-font-weight: bold; }
+.markdown .md-td-alt { -fx-background-color: -c-border-soft; }
+
 /* ===== komunikaty (np. test połączenia) ===== */
 .message-ok    { -fx-text-fill: -c-ok; }
 .message-error { -fx-text-fill: -c-error; }

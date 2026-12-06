@@ -17,6 +17,7 @@ rem                                                 w nazwie, wiec skroty dziala
 rem        app\, runtime\                         - aplikacja + wbudowana Java
 rem        appupdater.properties                  - opis dla AppUpdatera
 rem        appupdater\icon.png                    - ikona widoczna w AppUpdaterze
+rem        appupdater\instrukcja.md               - instrukcja (przycisk "Instrukcja")
 rem    target\release\AppUpdater-X.Y.Z.zip        - paczka do rozpakowania
 rem    %RELEASES_DIR%\AppUpdater-X.Y.Z.zip        - kopia paczki we wspolnym folderze wydan
 rem                                                 (domyslnie C:\__Programowanie\__Projekty\__Releases;
@@ -43,6 +44,7 @@ set "MAIN_MODULE=com.timeron.appupdater/com.timeron.appupdater.Launcher"
 set "RELEASE_DIR=target\release"
 set "ICON=packaging\AppUpdater.ico"
 set "APP_ICON_PNG=src\main\resources\com\timeron\appupdater\icons\icon-256.png"
+set "APP_MANUAL=packaging\instrukcja.md"
 set "VERSION_PS1=%~dp0packaging\version.ps1"
 set "TAR=%SystemRoot%\System32\tar.exe"
 if not defined RELEASES_DIR set "RELEASES_DIR=C:\__Programowanie\__Projekty\__Releases"
@@ -136,11 +138,17 @@ if errorlevel 1 (
     echo [BLAD] Nie udalo sie skopiowac ikony %APP_ICON_PNG%.
     goto :fail
 )
+copy /y "%APP_MANUAL%" "%RELEASE_DIR%\%APP_NAME%\appupdater\instrukcja.md" >nul
+if errorlevel 1 (
+    echo [BLAD] Nie udalo sie skopiowac instrukcji %APP_MANUAL%.
+    goto :fail
+)
 > "%RELEASE_DIR%\%APP_NAME%\appupdater.properties" (
     echo name=%APP_NAME%
     echo version=%VERSION%
     echo exe=%APP_NAME%.exe
     echo icon=appupdater/icon.png
+    echo manual=appupdater/instrukcja.md
     echo preserve=
 )
 

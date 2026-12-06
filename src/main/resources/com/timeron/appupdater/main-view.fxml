@@ -24,6 +24,8 @@
                 <Button fx:id="updateSelectedButton" text="Aktualizuj zaznaczoną" onAction="#onUpdateSelected"/>
                 <Button fx:id="updateAllButton" text="Aktualizuj wszystkie" onAction="#onUpdateAll"/>
                 <Button fx:id="restoreButton" text="Przywróć poprzednią wersję" onAction="#onRestore"/>
+                <Separator/>
+                <Button fx:id="manualButton" text="Instrukcja" onAction="#onManual"/>
                 <Pane HBox.hgrow="ALWAYS"/>
                 <Button fx:id="themeButton" onAction="#onToggleTheme" styleClass="icon-button"/>
                 <Button fx:id="publishButton" text="Publikowanie" onAction="#onPublish"/>

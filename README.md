@@ -110,11 +110,16 @@ Każda aplikacja publikowana na serwerze musi spełniać kilka zasad:
    version=1.0.7
    exe=FilmKraker.exe
    icon=appupdater/icon.png
+   manual=appupdater/instrukcja.md
    preserve=config/**, data, *.db
    ```
    `icon` (opcjonalne) to ikona aplikacji w PNG (kwadrat, najlepiej 256×256), trzymana w osobnym folderze
    `appupdater/` w paczce. AppUpdater pokazuje ją na liście aplikacji w głównym oknie oraz w oknie „Publikowanie”
    (tam czyta z zipa tylko ten jeden plik).
+   `manual` (opcjonalne) to instrukcja użytkownika w Markdown, obok ikony. Bez wpisu AppUpdater i tak szuka
+   `appupdater/instrukcja.md`. Instrukcję otwiera przycisk „Instrukcja” albo dwuklik w wiersz aplikacji:
+   osobne okno, tylko do odczytu, z formatowaniem (nagłówki, listy, tabele, kod, cytaty, linki, obrazki z folderu
+   aplikacji). Linki http(s) otwierają się w przeglądarce; obrazki z internetu nie są pobierane.
    `preserve` to pliki użytkownika, które mają przetrwać aktualizację. Wzorce: `*` oznacza dowolne znaki w jednym
    katalogu, `**` dowolne znaki przez wiele katalogów, a nazwa katalogu obejmuje całą jego zawartość.
 5. **Dane użytkownika:** najlepiej trzymać je poza folderem aplikacji (np. `%APPDATA%\<Nazwa>\`).

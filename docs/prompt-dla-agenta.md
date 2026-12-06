@@ -27,10 +27,12 @@ Dostosuj ten projekt tak, żeby jego wydania mogły być automatycznie aktualizo
    version=1.0.7
    exe=FilmKraker.exe
    icon=appupdater/icon.png
+   manual=appupdater/instrukcja.md
    preserve=
    ```
    - `name` musi być identyczne z nazwą w pliku zip i z nazwą katalogu na serwerze.
    - `icon` wskazuje ikonę aplikacji, którą AppUpdater pokazuje na liście. Przy budowaniu umieść ją w osobnym folderze `appupdater/` w katalogu głównym aplikacji jako `appupdater/icon.png`: PNG, kwadrat, najlepiej 256×256, z przezroczystym tłem, ten sam rysunek co ikona pliku .exe. Jeśli projekt ma już ikonę (np. `.ico` dla .exe albo PNG w zasobach), użyj jej (z `.ico` wybierz największy obraz i zapisz jako PNG). Jeśli projekt nie ma żadnej ikony, pomiń `icon` i napisz mi o tym w podsumowaniu.
+   - `manual` wskazuje instrukcję użytkownika, którą AppUpdater wyświetla w sformatowanej postaci (tylko do odczytu). Umieść ją obok ikony jako `appupdater/instrukcja.md`: Markdown, UTF-8, po polsku, dla użytkownika, a nie dla programisty (do czego służy aplikacja, pierwsze uruchomienie, najważniejsze funkcje, gdzie są dane i ustawienia, typowe problemy). Jeśli projekt ma już instrukcję lub README dla użytkownika, oprzyj się na nim. Obsługiwane są: nagłówki, akapity, **pogrubienie**, *kursywa*, `kod`, listy (także zagnieżdżone i numerowane), bloki kodu, cytaty, tabele, linie poziome, linki http(s) i obrazki z plików w folderze `appupdater/` (ścieżki względne, np. `![Okno główne](okno.png)`). Surowy HTML nie jest obsługiwany.
    - `preserve` to lista wzorców (oddzielonych przecinkami) plików użytkownika w folderze aplikacji, które mają przetrwać aktualizację. Wzorce: `*` oznacza dowolne znaki w jednym katalogu, `**` dowolne znaki przez wiele katalogów, a nazwa katalogu obejmuje całą jego zawartość. Przykład: `preserve=config/**, data, *.db`.
 5. **Dane użytkownika:** najlepiej, żeby aplikacja trzymała ustawienia, bazy i logi **poza** swoim folderem, np. w `%APPDATA%\<NazwaAplikacji>\`. Jeśli dziś zapisuje je w folderze aplikacji:
    - zaproponuj przeniesienie do `%APPDATA%\<NazwaAplikacji>\` z jednorazową migracją przy starcie (jeśli w starym miejscu są dane, a w nowym nie ma, skopiuj je),

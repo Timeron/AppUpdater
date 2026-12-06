@@ -17,16 +17,21 @@ import java.util.Properties;
  * version=1.0.7
  * exe=FilmKraker.exe
  * icon=appupdater/icon.png
+ * manual=appupdater/instrukcja.md
  * preserve=config/**, data/**, *.db
  * </pre>
  * Jeśli istnieje, ma pierwszeństwo przed rozpoznawaniem wersji z nazwy pliku .exe.
  * {@code icon} (opcjonalne) - ikona aplikacji w PNG, ścieżka względem folderu aplikacji.
+ * {@code manual} (opcjonalne) - instrukcja w Markdown; bez wpisu używany jest {@value #DEFAULT_MANUAL}, jeśli istnieje.
  */
-public record AppDescriptor(String name, Version version, String exe, String icon, List<String> preserve) {
+public record AppDescriptor(String name, Version version, String exe, String icon, String manual,
+                            List<String> preserve) {
 
     public static final String FILE_NAME = "appupdater.properties";
     /** Zalecane miejsce ikony w paczce: osobny folder na pliki dla AppUpdatera. */
     public static final String DEFAULT_ICON = "appupdater/icon.png";
+    /** Zalecane miejsce instrukcji (Markdown) - obok ikony. */
+    public static final String DEFAULT_MANUAL = "appupdater/instrukcja.md";
 
     public static Optional<AppDescriptor> read(Path folder) throws IOException {
         Path file = folder.resolve(FILE_NAME);
@@ -45,8 +50,9 @@ public record AppDescriptor(String name, Version version, String exe, String ico
         Version version = Version.tryParse(props.getProperty("version")).orElse(null);
         String exe = trimToNull(props.getProperty("exe"));
         String icon = safeRelativePath(props.getProperty("icon"));
+        String manual = safeRelativePath(props.getProperty("manual"));
         List<String> preserve = parseList(props.getProperty("preserve"));
-        return new AppDescriptor(name, version, exe, icon, preserve);
+        return new AppDescriptor(name, version, exe, icon, manual, preserve);
     }
 
     /** Ścieżka względna ze znakami "/" albo {@code null}, gdy pusta lub wychodzi poza folder aplikacji. */

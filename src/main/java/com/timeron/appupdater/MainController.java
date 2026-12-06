@@ -27,6 +27,7 @@ import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
@@ -58,6 +59,7 @@ public class MainController {
     @FXML private Button settingsButton;
     @FXML private Button publishButton;
     @FXML private Button themeButton;
+    @FXML private Button manualButton;
     @FXML private TableView<AppStatus> table;
     @FXML private TableColumn<AppStatus, String> nameColumn;
     @FXML private TableColumn<AppStatus, String> folderColumn;
@@ -88,6 +90,8 @@ public class MainController {
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
     /** Ostatnia lista z serwera; {@code null} = serwer jeszcze nie był sprawdzany. */
     private List<RemoteApp> lastRemote;
+    /** Otwarte okna instrukcji - zmieniają motyw razem z oknem głównym. */
+    private final List<Stage> manualWindows = new ArrayList<>();
     /** Ikony aplikacji (appupdater/icon.png); czyszczone przy każdym przeglądaniu folderu. */
     private final Map<Path, Image> icons = new HashMap<>();
     private final ObjectProperty<Optional<LocalApp>> selectedBackup = new SimpleObjectProperty<>(Optional.empty());
@@ -129,6 +133,22 @@ public class MainController {
         updateAllButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
                 () -> updatableRows().isEmpty(), rows)));
         selfUpdateButton.disableProperty().bind(busy);
+        manualButton.disableProperty().bind(Bindings.createBooleanBinding(() -> {
+            AppStatus s = table.getSelectionModel().getSelectedItem();
+            return s == null || s.local() == null || s.local().manual() == null;
+        }, table.getSelectionModel().selectedItemProperty()));
+        manualButton.setTooltip(new Tooltip("Instrukcja zaznaczonej aplikacji (tylko do odczytu)"));
+        table.setRowFactory(tv -> {
+            TableRow<AppStatus> row = new TableRow<>();
+            row.setOnMouseClicked(e -> {
+                // dwuklik w aplikację z instrukcją otwiera instrukcję
+                if (e.getClickCount() == 2 && !row.isEmpty() && row.getItem().local() != null
+                        && row.getItem().local().manual() != null) {
+                    openManual(row.getItem().local());
+                }
+            });
+            return row;
+        });
         restoreButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
                 () -> selectedBackup.get().isEmpty(), selectedBackup)));
     }
@@ -143,14 +163,47 @@ public class MainController {
     /** Szybkie przełączenie motywu jasny/ciemny z paska narzędzi; wybór jest zapisywany w ustawieniach. */
     @FXML
     private void onToggleTheme() {
-        Theme next = theme() == Theme.DARK ? Theme.LIGHT : Theme.DARK;
-        config.setTheme(next.id());
-        next.applyTo(stage.getScene());
-        updateThemeButton();
+        config.setTheme((theme() == Theme.DARK ? Theme.LIGHT : Theme.DARK).id());
+        applyTheme();
         try {
             config.save();
         } catch (IOException e) {
             showError("Nie udało się zapisać ustawień", describe(e));
+        }
+    }
+
+    /** Motyw z ustawień: okno główne, otwarte instrukcje i przycisk przełącznika. */
+    private void applyTheme() {
+        Theme theme = theme();
+        theme.applyTo(stage.getScene());
+        manualWindows.forEach(w -> theme.applyTo(w.getScene()));
+        updateThemeButton();
+    }
+
+    @FXML
+    private void onManual() {
+        AppStatus s = table.getSelectionModel().getSelectedItem();
+        if (s != null && s.local() != null && s.local().manual() != null) {
+            openManual(s.local());
+        }
+    }
+
+    /** Otwiera instrukcję; jeśli jest już otwarta dla tej aplikacji, tylko ją pokazuje. */
+    private void openManual(LocalApp app) {
+        for (Stage w : manualWindows) {
+            if (app.manual().equals(w.getUserData())) {
+                w.setIconified(false);
+                w.toFront();
+                return;
+            }
+        }
+        try {
+            Stage window = ManualWindow.open(stage, app, theme());
+            window.setUserData(app.manual());
+            manualWindows.add(window);
+            window.setOnHidden(e -> manualWindows.remove(window));
+        } catch (IOException | RuntimeException e) {
+            showError("Nie udało się otworzyć instrukcji", describe(e));
         }
     }
 
@@ -524,6 +577,10 @@ public class MainController {
             if (l.exe() != null) {
                 sb.append("  Plik:     ").append(l.exe().getFileName()).append('\n');
             }
+            if (l.manual() != null) {
+                sb.append("  Instrukcja: ").append(l.folder().relativize(l.manual()))
+                        .append("  (przycisk \"Instrukcja\" albo dwuklik w wiersz)\n");
+            }
             if (!l.preserve().isEmpty()) {
                 sb.append("  Zachowywane przy aktualizacji: ").append(String.join(", ", l.preserve())).append('\n');
             }
@@ -606,8 +663,7 @@ public class MainController {
         theme().applyTo(dialog);
         boolean saved = dialog.showAndWait().orElse(false);
         if (saved) {
-            theme().applyTo(stage.getScene());
-            updateThemeButton();
+            applyTheme();
             try {
                 config.save();
             } catch (IOException e) {

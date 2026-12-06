@@ -1,0 +1,45 @@
+# AppUpdater – instrukcja
+
+AppUpdater sprawdza, czy na serwerze są nowsze wersje Twoich aplikacji, i aktualizuje je jednym kliknięciem.
+Aplikacje leżą w jednym folderze (np. `C:\Aplikacje`), każda w osobnym podkatalogu.
+
+## Pierwsze uruchomienie
+
+1. Otwórz **Ustawienia**.
+2. Wskaż **folder z aplikacjami** i **adres serwera** (np. `http://timeron-pi.local/`).
+3. Kliknij **Testuj połączenie**, a potem **Zapisz**.
+
+## Sprawdzanie i aktualizacja
+
+Kliknij **Sprawdź aktualizacje**. Status każdej aplikacji pokazuje kolorowa plakietka:
+
+| Status | Znaczenie |
+|:-------|:----------|
+| Dostępna aktualizacja | Na serwerze jest nowsza wersja |
+| Aktualna | Masz najnowszą wersję |
+| Nie zainstalowana | Aplikacja jest tylko na serwerze |
+| Brak na serwerze | Aplikacja jest tylko na tym komputerze |
+
+- **Aktualizuj zaznaczoną** – aktualizuje aplikację zaznaczoną w tabeli.
+- **Aktualizuj wszystkie** – aktualizuje wszystkie aplikacje z nową wersją.
+- **Przywróć poprzednią wersję** – wraca do kopii zapasowej zrobionej przy ostatniej aktualizacji.
+
+> Przed aktualizacją zamknij aktualizowaną aplikację. Twoje dane (wskazane przez autora aplikacji)
+> zostają zachowane, a poprzednia wersja trafia do kopii zapasowej.
+
+## Instrukcje aplikacji
+
+Jeśli aplikacja ma instrukcję, zaznacz ją i kliknij **Instrukcja** albo kliknij dwukrotnie jej wiersz.
+
+## Powiadomienia o nowych wersjach
+
+W **Ustawieniach** możesz włączyć agenta. Działa w zasobniku systemowym, startuje razem z Windows
+i co ustawiony czas sprawdza serwer. Kliknięcie powiadomienia otwiera AppUpdatera z zaznaczoną aplikacją.
+
+## Motyw
+
+Przycisk ze *słońcem* lub *księżycem* na pasku narzędzi przełącza motyw jasny i ciemny.
+
+---
+
+Problemy i pomysły: <https://github.com/Timeron/AppUpdater>

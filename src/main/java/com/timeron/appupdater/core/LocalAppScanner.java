@@ -44,9 +44,9 @@ public final class LocalAppScanner {
         if (descriptor.isPresent() && descriptor.get().name() != null && descriptor.get().version() != null) {
             AppDescriptor d = descriptor.get();
             Path exe = d.exe() != null ? dir.resolve(d.exe()) : findExe(dir, d.name()).orElse(null);
-            Path icon = d.icon() == null ? null : dir.resolve(d.icon());
             return new LocalApp(d.name(), d.version(), dir, exe, preserve, AppDescriptor.FILE_NAME,
-                    icon != null && Files.isRegularFile(icon) ? icon : null);
+                    existing(dir, d.icon()),
+                    existing(dir, d.manual() != null ? d.manual() : AppDescriptor.DEFAULT_MANUAL));
         }
 
         List<Exe> exes = new ArrayList<>();
@@ -88,6 +88,15 @@ public final class LocalAppScanner {
             }
         }
         return Optional.empty();
+    }
+
+    /** Plik w folderze aplikacji albo {@code null}, gdy nie podano ścieżki lub pliku nie ma. */
+    private static Path existing(Path dir, String relative) {
+        if (relative == null) {
+            return null;
+        }
+        Path file = dir.resolve(relative);
+        return Files.isRegularFile(file) ? file : null;
     }
 
     private record Exe(Path file, ArtifactName artifact) {
