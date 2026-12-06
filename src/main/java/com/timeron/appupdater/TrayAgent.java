@@ -25,6 +25,8 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashSet;
@@ -39,17 +41,22 @@ import java.util.stream.Collectors;
 
 /**
  * Agent powiadomień: AppUpdater uruchomiony z argumentem {@code --agent} działa bez okna, jako ikona
- * w zasobniku systemowym. Co jakiś czas sprawdza serwer i pokazuje powiadomienie Windows o nowych wersjach.
+ * w zasobniku systemowym. Sprawdza serwer zaraz po uruchomieniu, a potem co czas ustawiony w Ustawieniach
+ * (domyślnie raz na dobę), i pokazuje powiadomienie Windows o nowych wersjach. Zmiana czasu w Ustawieniach
+ * działa od razu, bez ponownego uruchamiania agenta.
  * Kliknięcie powiadomienia (albo ikony) otwiera okno AppUpdatera z zaznaczoną aplikacją do aktualizacji.
  * <p>
  * O każdej wersji powiadamia raz (do ponownego uruchomienia agenta). Gdy serwer jest niedostępny
- * (np. poza siecią domową), nie pokazuje błędów - tylko opis w podpowiedzi ikony.
+ * (np. poza siecią domową albo sieć nie jest jeszcze gotowa po zalogowaniu), nie pokazuje błędów - tylko opis
+ * w podpowiedzi ikony - i ponawia próbę co {@value #RETRY_MINUTES} minut, aż się uda.
  * Zamyka się sam, gdy agent zostanie wyłączony w Ustawieniach.
  */
 final class TrayAgent {
 
-    /** Pierwsze sprawdzenie chwilę po starcie - przy logowaniu do Windows sieć bywa jeszcze niegotowa. */
-    private static final long FIRST_CHECK_DELAY_SECONDS = 60;
+    /** Pierwsze sprawdzenie zaraz po starcie (kilka sekund na ułożenie się ikony i sieci). */
+    private static final long FIRST_CHECK_DELAY_SECONDS = 5;
+    /** Ponowienie po nieudanym sprawdzeniu (serwer niedostępny, brak ustawień). */
+    static final long RETRY_MINUTES = 15;
     private static final long CONFIG_POLL_SECONDS = 15;
     private static final int MAX_MESSAGE_LINES = 5;
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
@@ -68,8 +75,11 @@ final class TrayAgent {
     private TrayIcon trayIcon;
     private AppConfig config;
     private FileTime configStamp;
-    private ScheduledFuture<?> periodicCheck;
-    private int scheduledInterval;
+    /** Zaplanowane automatyczne sprawdzenie; stan agenta zmieniany tylko w wątku {@link #scheduler}. */
+    private ScheduledFuture<?> nextCheck;
+    private int intervalMinutes;
+    /** Ostatnie udane sprawdzenie albo {@code null}. */
+    private Instant lastSuccess;
     /** Aplikacja do zaznaczenia po kliknięciu powiadomienia. */
     private volatile String selectOnOpen;
     private long lastOpenMillis;
@@ -103,7 +113,8 @@ final class TrayAgent {
             return;
         }
         scheduler.scheduleWithFixedDelay(this::watchConfig, CONFIG_POLL_SECONDS, CONFIG_POLL_SECONDS, TimeUnit.SECONDS);
-        reschedule(FIRST_CHECK_DELAY_SECONDS);
+        intervalMinutes = config.getAgentIntervalMinutes();
+        scheduleCheck(FIRST_CHECK_DELAY_SECONDS);
         try {
             stopped.await();
         } catch (InterruptedException e) {
@@ -122,7 +133,7 @@ final class TrayAgent {
     private void createTrayIcon() {
         PopupMenu menu = new PopupMenu();
         menu.add(menuItem("Otwórz AppUpdater", () -> open(selectOnOpen)));
-        menu.add(menuItem("Sprawdź teraz", () -> scheduler.execute(() -> check(true))));
+        menu.add(menuItem("Sprawdź teraz", () -> scheduler.execute(() -> runCheck(true))));
         menu.addSeparator();
         menu.add(menuItem("Zamknij agenta", stopped::countDown));
 
@@ -184,7 +195,37 @@ final class TrayAgent {
 
     // ------------------------------------------------------------------ sprawdzanie
 
-    private void check(boolean manual) {
+    private void scheduleCheck(long delaySeconds) {
+        if (nextCheck != null) {
+            nextCheck.cancel(false);
+        }
+        nextCheck = scheduler.schedule(() -> runCheck(false), delaySeconds, TimeUnit.SECONDS);
+    }
+
+    /** Sprawdza i planuje następne: po udanym za ustawiony czas, po nieudanym za {@value #RETRY_MINUTES} minut. */
+    private void runCheck(boolean manual) {
+        if (check(manual)) {
+            lastSuccess = Instant.now();
+            scheduleCheck(TimeUnit.MINUTES.toSeconds(intervalMinutes));
+        } else if (!manual) {
+            scheduleCheck(TimeUnit.MINUTES.toSeconds(Math.min(RETRY_MINUTES, intervalMinutes)));
+        }
+    }
+
+    /** Nowy czas sprawdzania liczony od ostatniego udanego sprawdzenia (gdy już minął - sprawdzamy od razu). */
+    private void applyInterval(int minutes) {
+        if (minutes == intervalMinutes) {
+            return;
+        }
+        intervalMinutes = minutes;
+        if (lastSuccess != null) {
+            long due = Duration.between(Instant.now(), lastSuccess.plus(Duration.ofMinutes(minutes))).toSeconds();
+            scheduleCheck(Math.max(FIRST_CHECK_DELAY_SECONDS, due));
+        }
+    }
+
+    /** @return {@code true}, jeśli udało się pobrać listę wersji z serwera */
+    private boolean check(boolean manual) {
         String time = LocalTime.now().format(TIME);
         if (!config.isComplete()) {
             setTooltip("brak ustawień - otwórz AppUpdatera");
@@ -192,7 +233,7 @@ final class TrayAgent {
                 notify(AppInfo.NAME, "Skonfiguruj folder z aplikacjami i adres serwera w Ustawieniach.",
                         TrayIcon.MessageType.WARNING);
             }
-            return;
+            return false;
         }
         List<UpdateCheck.Update> updates;
         try {
@@ -201,13 +242,13 @@ final class TrayAgent {
             updates = UpdateCheck.find(locals, remotes, AppInfo.version());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return;
+            return false;
         } catch (IOException | RuntimeException e) {
-            setTooltip("serwer niedostępny (" + time + ")");
+            setTooltip("serwer niedostępny (" + time + "), ponowię za " + RETRY_MINUTES + " min");
             if (manual) {
                 notify("Nie udało się sprawdzić aktualizacji", MainController.describe(e), TrayIcon.MessageType.ERROR);
             }
-            return;
+            return false;
         }
 
         selectOnOpen = updates.isEmpty() ? null : updates.get(0).name();
@@ -226,20 +267,12 @@ final class TrayAgent {
                     ? "Wszystkie aplikacje są aktualne."
                     : "Dostępne aktualizacje: " + updates.size() + "\n" + describe(updates), TrayIcon.MessageType.INFO);
         }
+        return true;
     }
 
     private static String describe(List<UpdateCheck.Update> updates) {
         String text = updates.stream().limit(MAX_MESSAGE_LINES).map(Object::toString).collect(Collectors.joining("\n"));
         return updates.size() > MAX_MESSAGE_LINES ? text + "\n…i " + (updates.size() - MAX_MESSAGE_LINES) + " więcej" : text;
-    }
-
-    private void reschedule(long initialDelaySeconds) {
-        if (periodicCheck != null) {
-            periodicCheck.cancel(false);
-        }
-        scheduledInterval = config.getAgentIntervalMinutes();
-        periodicCheck = scheduler.scheduleWithFixedDelay(() -> check(false),
-                initialDelaySeconds, scheduledInterval * 60L, TimeUnit.SECONDS);
     }
 
     /** Wczytuje ponownie zmienione ustawienia; wyłączony w Ustawieniach agent się zamyka. */
@@ -252,8 +285,8 @@ final class TrayAgent {
         config = AppConfig.load();
         if (!config.isAgentEnabled()) {
             stopped.countDown();
-        } else if (config.getAgentIntervalMinutes() != scheduledInterval) {
-            reschedule(config.getAgentIntervalMinutes() * 60L);
+        } else {
+            applyInterval(config.getAgentIntervalMinutes());
         }
     }
 

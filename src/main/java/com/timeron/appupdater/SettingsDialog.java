@@ -38,7 +38,8 @@ final class SettingsDialog extends Dialog<Boolean> {
     private final ComboBox<Integer> intervalBox = new ComboBox<>();
 
     /** Częstotliwość sprawdzania przez agenta, w minutach. */
-    private static final List<Integer> INTERVALS = List.of(15, 30, 60, 180, 360, 720, 1440);
+    private static final List<Integer> INTERVALS =
+            List.of(15, 30, 60, 3 * 60, 6 * 60, 12 * 60, 24 * 60, 3 * 24 * 60, 7 * 24 * 60);
 
     SettingsDialog(Window owner, AppConfig config) {
         initOwner(owner);
@@ -65,6 +66,7 @@ final class SettingsDialog extends Dialog<Boolean> {
         agentBox.setSelected(config.isAgentEnabled());
         intervalBox.getItems().setAll(INTERVALS);
         if (!INTERVALS.contains(config.getAgentIntervalMinutes())) {
+            // wartość wpisana ręcznie w config.properties
             intervalBox.getItems().add(config.getAgentIntervalMinutes());
             intervalBox.getItems().sort(Integer::compare);
         }
@@ -80,8 +82,7 @@ final class SettingsDialog extends Dialog<Boolean> {
                 return null;
             }
         });
-        intervalBox.disableProperty().bind(agentBox.selectedProperty().not());
-        Label intervalLabel = new Label("Sprawdzaj co:");
+        intervalBox.disableProperty().bind(agentBox.selectedProperty().not().or(agentBox.disabledProperty()));
         if (!AgentControl.isAvailable()) {
             agentBox.setDisable(true);
             agentBox.setText(agentBox.getText() + " - tylko w wersji .exe");
@@ -99,7 +100,7 @@ final class SettingsDialog extends Dialog<Boolean> {
         grid.addRow(2, new Label("Motyw:"), themeBox);
         grid.add(new Label("Agent:"), 0, 3);
         grid.add(agentBox, 1, 3, 2, 1);
-        grid.addRow(4, intervalLabel, intervalBox);
+        grid.addRow(4, new Label("Sprawdzaj co:"), intervalBox);
         grid.add(testResult, 1, 5, 2, 1);
         appsDirField.setPrefColumnCount(36);
 
@@ -128,10 +129,10 @@ final class SettingsDialog extends Dialog<Boolean> {
         });
     }
 
-    /** "15 minut", "1 godzinę", "3 godziny", "6 godzin", "1 dzień" - do zdania "Sprawdzaj co …". */
+    /** "15 minut", "1 godzinę", "3 godziny", "1 dzień", "7 dni" - do zdania "Sprawdzaj co …". */
     static String describeInterval(int minutes) {
-        if (minutes % 1440 == 0) {
-            int days = minutes / 1440;
+        if (minutes % (24 * 60) == 0) {
+            int days = minutes / (24 * 60);
             return days == 1 ? "1 dzień" : days + " dni";
         }
         if (minutes % 60 == 0) {

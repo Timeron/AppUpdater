@@ -27,8 +27,9 @@ public final class AppConfig {
     private int agentIntervalMinutes = DEFAULT_AGENT_INTERVAL_MINUTES;
 
     public static final String DEFAULT_THEME = "dark";
-    public static final int DEFAULT_AGENT_INTERVAL_MINUTES = 60;
-    public static final int MIN_AGENT_INTERVAL_MINUTES = 5;
+    /** Domyślnie raz na dobę. */
+    public static final int DEFAULT_AGENT_INTERVAL_MINUTES = 24 * 60;
+    public static final int MIN_AGENT_INTERVAL_MINUTES = 15;
 
     public static Path configFile() {
         String appData = System.getenv("APPDATA");

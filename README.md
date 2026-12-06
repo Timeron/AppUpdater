@@ -25,7 +25,8 @@ i na żądanie podmienia programy na nowsze.
 - **Ustawienia na każdym komputerze osobno:** folder z aplikacjami, adres serwera i motyw są zapisywane w
   `%APPDATA%\AppUpdater\config.properties`.
 - **Agent powiadomień (opcjonalny):** ikona w zasobniku systemowym, która startuje razem z Windows,
-  co jakiś czas sprawdza serwer i pokazuje powiadomienie o nowych wersjach. Kliknięcie powiadomienia
+  sprawdza serwer przy uruchomieniu i potem co ustawiony czas (domyślnie raz na dobę), i pokazuje powiadomienie
+  o nowych wersjach. Kliknięcie powiadomienia
   otwiera AppUpdatera z zaznaczoną aplikacją do aktualizacji. Włączany w Ustawieniach.
 - **Motyw ciemny (domyślny) lub jasny:** wybór w oknie Ustawień. Na Windows 10/11 ciemny jest też pasek tytułu okna.
 
@@ -143,11 +144,14 @@ Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie prz
 
 - Agent to ten sam plik `AppUpdater-<wersja>.exe` uruchomiony z argumentem `--agent`: bez okna, z ikoną w zasobniku
   (AWT `SystemTray`, około 60 MB pamięci).
-- Włącza się go w Ustawieniach („Powiadamiaj o nowych wersjach”), gdzie można też ustawić częstotliwość sprawdzania.
+- Włącza się go w Ustawieniach („Powiadamiaj o nowych wersjach”). Tam też ustawia się, co ile ma sprawdzać serwer
+  (od 15 minut do 7 dni, domyślnie 1 dzień), osobno na każdym komputerze. Zmiana działa od razu, bez restartu agenta:
+  następne sprawdzenie liczy się od ostatniego udanego.
   AppUpdater dopisuje wtedy agenta do autostartu (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
   wartość `AppUpdaterAgent`, bez uprawnień administratora) i od razu go uruchamia.
-- Pierwsze sprawdzenie następuje minutę po starcie, potem co ustawiony czas. O każdej wersji agent powiadamia raz.
-  Gdy serwer jest niedostępny (np. poza domem), nic nie pokazuje, a stan widać w podpowiedzi ikony.
+- Pierwsze sprawdzenie następuje zaraz po uruchomieniu (czyli przy starcie Windows), potem co ustawiony czas.
+  O każdej wersji agent powiadamia raz. Gdy serwer jest niedostępny (np. poza domem albo sieć nie jest jeszcze
+  gotowa po zalogowaniu), nic nie pokazuje, ponawia próbę co 15 minut, a stan widać w podpowiedzi ikony.
 - Kliknięcie powiadomienia lub ikony otwiera AppUpdatera z argumentem `--select=<Nazwa>`: program sprawdza
   aktualizacje i zaznacza tę aplikację. Menu ikony (prawy przycisk): Otwórz, Sprawdź teraz, Zamknij agenta.
 - Po wyłączeniu w Ustawieniach agent zamyka się sam w ciągu kilkunastu sekund, a wpis autostartu jest usuwany.
