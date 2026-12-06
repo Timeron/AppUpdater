@@ -14,7 +14,8 @@ i na żądanie podmienia programy na nowsze.
   liczbowo (`1.0.10 > 1.0.9`), a wersja bez kwalifikatora jest nowsza niż z kwalifikatorem (`1.0.7 > 1.0.7-beta`).
 - **Bezpieczna aktualizacja:**
   - sprawdza, czy aplikacja nie jest uruchomiona,
-  - pobiera paczkę i weryfikuje rozmiar oraz sumę SHA-256,
+  - pobiera paczkę i weryfikuje rozmiar oraz sumę SHA-256; gdy serwer przez 30 s nie przyśle żadnych danych
+    (np. Raspberry Pi zniknie z sieci w trakcie), pobieranie jest przerywane, a niepełny plik usuwany,
   - rozpakowuje ją do katalogu tymczasowego i podmienia folder przez zmianę nazwy,
   - zachowuje pliki użytkownika wskazane w `preserve`,
   - w razie błędu zostawia nienaruszoną starą wersję.

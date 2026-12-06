@@ -21,6 +21,12 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Klient serwera aktualizacji (HTTP, tylko odczyt). Pobiera {@code index.json} i paczki zip,
@@ -30,10 +36,27 @@ public final class UpdateServerClient implements AutoCloseable {
 
     public static final String INDEX_FILE = "index.json";
 
+    /** Po takim czasie bez żadnych danych z serwera pobieranie jest przerywane. */
+    public static final Duration DEFAULT_STALL_TIMEOUT = Duration.ofSeconds(30);
+
+    /** Wątek pilnujący, czy pobieranie nie stoi w miejscu (np. Raspberry Pi straciło sieć w trakcie). */
+    private static final ScheduledExecutorService WATCHDOG = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "appupdater-download-watchdog");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     private final URI baseUri;
     private final HttpClient http;
+    private final Duration stallTimeout;
 
     public UpdateServerClient(String serverUrl) {
+        this(serverUrl, DEFAULT_STALL_TIMEOUT);
+    }
+
+    /** @param stallTimeout po ilu sekundach bez danych przerwać pobieranie (testy używają krótszego) */
+    UpdateServerClient(String serverUrl, Duration stallTimeout) {
+        this.stallTimeout = stallTimeout;
         this.baseUri = normalizeBaseUri(serverUrl);
         this.http = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -108,10 +131,11 @@ public final class UpdateServerClient implements AutoCloseable {
 
     /**
      * Pobiera paczkę do pliku {@code target}. Po pobraniu sprawdza rozmiar i SHA-256;
-     * jeśli się nie zgadzają, usuwa plik i rzuca wyjątek.
+     * jeśli się nie zgadzają, usuwa plik i rzuca wyjątek. Gdy serwer przez {@link #DEFAULT_STALL_TIMEOUT}
+     * nie przyśle żadnych danych (także na początku, zanim odpowie), pobieranie jest przerywane.
      */
     public void download(RemoteApp app, Path target, ProgressListener listener) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(resolveFile(app.file())).GET().build();
+        HttpRequest request = HttpRequest.newBuilder(resolveFile(app.file())).timeout(stallTimeout).GET().build();
         HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         if (response.statusCode() != 200) {
             response.body().close();
@@ -121,10 +145,29 @@ public final class UpdateServerClient implements AutoCloseable {
         MessageDigest digest = sha256();
         Files.createDirectories(target.getParent());
         long done = 0;
-        try (InputStream in = response.body(); OutputStream out = Files.newOutputStream(target)) {
+
+        // Odczyt czeka na dane bez limitu. Gdy serwer zniknie bez zerwania połączenia, czekałby bardzo długo,
+        // więc osobny wątek przerywa odczyt i zamyka strumień po stallTimeout bez danych.
+        InputStream in = response.body();
+        Thread reader = Thread.currentThread();
+        AtomicLong lastData = new AtomicLong(System.nanoTime());
+        AtomicBoolean stalled = new AtomicBoolean();
+        long checkMillis = Math.max(100, stallTimeout.toMillis() / 6);
+        ScheduledFuture<?> watchdog = WATCHDOG.scheduleWithFixedDelay(() -> {
+            if (System.nanoTime() - lastData.get() > stallTimeout.toNanos() && stalled.compareAndSet(false, true)) {
+                reader.interrupt();
+                try {
+                    in.close();
+                } catch (IOException ignored) {
+                    // i tak przerywamy
+                }
+            }
+        }, checkMillis, checkMillis, TimeUnit.MILLISECONDS);
+        try (in; OutputStream out = Files.newOutputStream(target)) {
             byte[] buffer = new byte[64 * 1024];
             int n;
             while ((n = in.read(buffer)) != -1) {
+                lastData.set(System.nanoTime());
                 if (Thread.currentThread().isInterrupted()) {
                     throw new InterruptedIOException("Pobieranie przerwane");
                 }
@@ -135,7 +178,17 @@ public final class UpdateServerClient implements AutoCloseable {
             }
         } catch (IOException e) {
             Files.deleteIfExists(target);
-            throw e;
+            if (!stalled.get()) {
+                throw e;
+            }
+        } finally {
+            watchdog.cancel(false);
+        }
+        if (stalled.get()) {
+            Thread.interrupted(); // przerwanie pochodziło od strażnika, nie od użytkownika
+            Files.deleteIfExists(target);
+            throw new IOException("Serwer przestał wysyłać dane (brak danych przez " + stallTimeout.toSeconds()
+                    + " s) - pobieranie " + app.fileName() + " przerwane. Spróbuj ponownie, gdy serwer będzie dostępny.");
         }
         if (app.size() > 0 && done != app.size()) {
             Files.deleteIfExists(target);
