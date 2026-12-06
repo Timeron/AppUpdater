@@ -24,6 +24,8 @@ i na żądanie podmienia programy na nowsze.
   „Zaktualizuj AppUpdatera”. Po kliknięciu sam się podmienia i uruchamia ponownie.
 - **Ustawienia na każdym komputerze osobno:** folder z aplikacjami, adres serwera i motyw są zapisywane w
   `%APPDATA%\AppUpdater\config.properties`.
+- **Publikowanie (komputer deweloperski):** okno „Publikowanie” porównuje paczki `Nazwa-1.2.3.zip` z wybranego
+  folderu z plikami na serwerze i wysyła przez SFTP te, których tam jeszcze nie ma, do właściwego katalogu.
 - **Agent powiadomień (opcjonalny):** ikona w zasobniku systemowym, która startuje razem z Windows,
   sprawdza serwer przy uruchomieniu i potem co ustawiony czas (domyślnie raz na dobę), i pokazuje powiadomienie
   o nowych wersjach. Kliknięcie powiadomienia
@@ -74,7 +76,19 @@ Przy pierwszym uruchomieniu wskaż folder z aplikacjami i adres serwera (domyśl
 
 ### 3. Publikowanie nowej wersji aplikacji
 
-Wgraj przez SFTP (konto `appupdaterftp`) do katalogu `/files/<Nazwa>/`:
+**Z AppUpdatera (zalecane):**
+1. Kliknij „Publikowanie” i wskaż folder, do którego trafiają gotowe paczki (`Nazwa-1.2.3.zip`, opcjonalnie
+   `Nazwa-1.2.3.txt` z opisem zmian; mogą też leżeć w podfolderach, np. `Wydania\FilmKraker\`).
+2. Za pierwszym razem kliknij „Wygeneruj klucz”. Polecenie dla Pi trafi do schowka: wklej je w terminalu Pi
+   (`ssh timeron@timeron-pi.local`). Szczegóły: [`skrypty/pi/README.md`](skrypty/pi/README.md#klucz-ssh-do-publikowania-z-appupdatera).
+3. Kliknij „Sprawdź”, a potem „Wyślij nowe”.
+
+Wysyłana jest tylko najnowsza wersja każdej aplikacji z folderu i tylko wtedy, gdy na serwerze nie ma tej
+ani nowszej wersji. Plik jest wgrywany pod tymczasową nazwą i przemianowywany na końcu, więc serwer nigdy nie
+udostępni niekompletnego zipa. Do połączenia służy wbudowany w Windows klient OpenSSH (`sftp.exe`) i osobny klucz
+SSH bez hasła; hasło konta SFTP nie jest nigdzie zapisywane.
+
+**Ręcznie** (np. Total Commander): wgraj przez SFTP (konto `appupdaterftp`) do katalogu `/files/<Nazwa>/`:
 
 - `<Nazwa>-<wersja>.zip`, np. `/files/FilmKraker/FilmKraker-1.0.7.zip`,
 - opcjonalnie `<Nazwa>-<wersja>.txt` z opisem zmian (UTF-8).
@@ -119,10 +133,12 @@ Wymagania: JDK 22+ (z `jpackage`), Windows 10/11.
 
 `deploy.bat` uruchamia testy, tworzy przez `jpackage` plik `AppUpdater-<wersja>.exe` z ikoną i wbudowaną Javą,
 dodaje `appupdater.properties` i pakuje całość do `target\release\AppUpdater-<wersja>.zip`.
+Na koniec kopiuje zip do wspólnego folderu wydań `C:\__Programowanie\__Projekty\__Releases` (inny folder: zmienna
+środowiskowa `RELEASES_DIR`) - stamtąd okno „Publikowanie” wyśle go na serwer.
 
 Żeby wydać nową wersję AppUpdatera:
 1. Uruchom `deploy.bat patch`.
-2. Wgraj zip do `/files/AppUpdater/` na serwerze.
+2. Wyślij zip na serwer: „Publikowanie” z folderem `__Releases` albo ręcznie do `/files/AppUpdater/`.
 3. Zrób commit zmiany wersji w `pom.xml`.
 
 Zainstalowane AppUpdatery zaktualizują się same.
@@ -184,6 +200,7 @@ mvnw.cmd test           REM testy jednostkowe
     ├── AppUpdaterApplication.java      start JavaFX
     ├── TrayAgent.java                  agent powiadomień w zasobniku
     ├── AgentControl.java               włączanie agenta i autostartu
+    ├── PublishDialog.java              okno publikowania paczek na serwer
     ├── MainController.java             okno główne
     ├── SettingsDialog.java             okno ustawień
     └── core/                           logika bez interfejsu
@@ -191,6 +208,10 @@ mvnw.cmd test           REM testy jednostkowe
         ├── UpdateServerClient.java     pobieranie index.json i paczek (HTTP, SHA-256)
         ├── AppInstaller.java           instalacja, podmiana, kopia zapasowa
         ├── SelfUpdater.java            samoaktualizacja AppUpdatera
+        ├── PublishScanner.java         paczki do publikacji w folderze
+        ├── PublishPlan.java            co wysłać (porównanie z serwerem)
+        ├── SftpPublisher.java          wysyłanie przez sftp.exe
+        ├── PublishKey.java             klucz SSH do publikowania
         ├── AppStatus.java              porównanie wersji lokalnych i na serwerze
         ├── Version.java                numer wersji i porównywanie
         └── Json.java                   minimalny parser JSON

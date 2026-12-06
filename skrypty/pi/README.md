@@ -48,6 +48,11 @@
 
 ## Publikowanie nowej wersji aplikacji
 
+Najprościej: okno **Publikowanie** w AppUpdaterze (komputer, na którym budujesz aplikacje) samo wysyła paczki,
+których nie ma jeszcze na serwerze. Loguje się kluczem SSH, który trzeba raz dodać na Pi (niżej).
+
+Ręcznie:
+
 1. Połącz się przez SFTP jako `appupdaterftp` (Total Commander).
 2. Wgraj paczkę do `/files/<NazwaAplikacji>/<NazwaAplikacji>-<wersja>.zip`, np.
    `/files/FilmKraker/FilmKraker-1.0.7.zip`.
@@ -57,6 +62,24 @@
 
 Starsze zipy możesz zostawić. Jeśli najnowszy okaże się uszkodzony, `index.json` wskaże poprzednią poprawną wersję.
 Żeby wycofać wersję, usuń jej zip z serwera.
+
+## Klucz SSH do publikowania z AppUpdatera
+
+AppUpdater generuje na każdym komputerze deweloperskim osobny klucz (`%APPDATA%\AppUpdater\publish_ed25519`)
+i kopiuje do schowka polecenie, które dopisuje klucz publiczny dla konta `appupdaterftp`. Wklej je na Pi
+w sesji administratora (`ssh timeron@timeron-pi.local`). Polecenie wygląda tak:
+
+```bash
+sudo install -d -m 755 -o root -g root /srv/appupdater/.ssh \
+  && echo 'ssh-ed25519 AAAA... appupdater-publish@KOMPUTER' | sudo tee -a /srv/appupdater/.ssh/authorized_keys > /dev/null \
+  && sudo chown root:root /srv/appupdater/.ssh/authorized_keys && sudo chmod 644 /srv/appupdater/.ssh/authorized_keys
+```
+
+- `/srv/appupdater` to katalog domowy konta SFTP, a sshd czyta klucze przed zamknięciem konta w chroot.
+  Nie trzeba zmieniać `sshd_config`.
+- Plik należy do root, więc konto SFTP może go tylko czytać (widzi go jako `/.ssh`), a nie zmienić.
+- Logowanie hasłem (np. z Total Commandera) działa dalej.
+- Żeby odebrać dostęp komputerowi, usuń jego wiersz: `sudo nano /srv/appupdater/.ssh/authorized_keys`.
 
 ## Diagnostyka
 

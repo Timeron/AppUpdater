@@ -26,6 +26,7 @@
                 <Button fx:id="updateAllButton" text="Aktualizuj wszystkie" onAction="#onUpdateAll"/>
                 <Button fx:id="restoreButton" text="Przywróć poprzednią wersję" onAction="#onRestore"/>
                 <Pane HBox.hgrow="ALWAYS"/>
+                <Button fx:id="publishButton" text="Publikowanie" onAction="#onPublish"/>
                 <Button fx:id="settingsButton" text="Ustawienia" onAction="#onSettings"/>
                 <Button text="O programie" onAction="#onAbout"/>
             </ToolBar>

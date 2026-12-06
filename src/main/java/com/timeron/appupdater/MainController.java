@@ -52,6 +52,7 @@ public class MainController {
     @FXML private Button updateAllButton;
     @FXML private Button restoreButton;
     @FXML private Button settingsButton;
+    @FXML private Button publishButton;
     @FXML private TableView<AppStatus> table;
     @FXML private TableColumn<AppStatus, String> nameColumn;
     @FXML private TableColumn<AppStatus, String> folderColumn;
@@ -124,6 +125,7 @@ public class MainController {
 
         checkButton.disableProperty().bind(busy);
         settingsButton.disableProperty().bind(busy);
+        publishButton.disableProperty().bind(busy);
         updateSelectedButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(() -> {
             AppStatus s = table.getSelectionModel().getSelectedItem();
             return s == null || !s.canInstall();
@@ -285,6 +287,14 @@ public class MainController {
             }
         };
         runTask(task, v -> scanLocal("Przywrócono " + current.name() + " " + versionText(backup.get()) + "."));
+    }
+
+    /** Wysyłanie nowych wersji z folderu z paczkami na serwer (komputer deweloperski). */
+    @FXML
+    private void onPublish() {
+        PublishDialog dialog = new PublishDialog(stage, config, theme());
+        theme().applyTo(dialog);
+        dialog.showAndWait();
     }
 
     @FXML

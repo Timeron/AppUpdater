@@ -16,6 +16,8 @@ import java.util.Properties;
 public final class AppConfig {
 
     public static final String DEFAULT_SERVER_URL = "http://timeron-pi.local/";
+    public static final String DEFAULT_PUBLISH_HOST = "timeron-pi.local";
+    public static final String DEFAULT_PUBLISH_USER = "appupdaterftp";
 
     private Path appsDir;
     private String serverUrl = DEFAULT_SERVER_URL;
@@ -25,6 +27,10 @@ public final class AppConfig {
     private boolean agentEnabled;
     /** Co ile minut agent sprawdza serwer. */
     private int agentIntervalMinutes = DEFAULT_AGENT_INTERVAL_MINUTES;
+    /** Publikowanie (komputer deweloperski): folder z gotowymi paczkami i konto SFTP. */
+    private Path publishDir;
+    private String publishHost = DEFAULT_PUBLISH_HOST;
+    private String publishUser = DEFAULT_PUBLISH_USER;
 
     public static final String DEFAULT_THEME = "dark";
     /** Domyślnie raz na dobę. */
@@ -55,6 +61,12 @@ public final class AppConfig {
                 config.agentEnabled = Boolean.parseBoolean(props.getProperty("agent", "false").trim());
                 config.setAgentIntervalMinutes(parseInt(props.getProperty("agentIntervalMinutes"),
                         DEFAULT_AGENT_INTERVAL_MINUTES));
+                String publish = props.getProperty("publishDir");
+                if (publish != null && !publish.isBlank()) {
+                    config.publishDir = Paths.get(publish.trim());
+                }
+                config.publishHost = props.getProperty("publishHost", DEFAULT_PUBLISH_HOST).trim();
+                config.publishUser = props.getProperty("publishUser", DEFAULT_PUBLISH_USER).trim();
             } catch (IOException | RuntimeException e) {
                 System.err.println("Nie udało się wczytać ustawień " + file + ": " + e);
             }
@@ -73,6 +85,11 @@ public final class AppConfig {
         props.setProperty("theme", theme == null ? DEFAULT_THEME : theme);
         props.setProperty("agent", Boolean.toString(agentEnabled));
         props.setProperty("agentIntervalMinutes", Integer.toString(agentIntervalMinutes));
+        if (publishDir != null) {
+            props.setProperty("publishDir", publishDir.toString());
+        }
+        props.setProperty("publishHost", publishHost == null ? "" : publishHost);
+        props.setProperty("publishUser", publishUser == null ? "" : publishUser);
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             props.store(writer, "AppUpdater");
         }
@@ -128,5 +145,29 @@ public final class AppConfig {
 
     public void setAgentIntervalMinutes(int minutes) {
         this.agentIntervalMinutes = Math.max(MIN_AGENT_INTERVAL_MINUTES, minutes);
+    }
+
+    public Path getPublishDir() {
+        return publishDir;
+    }
+
+    public void setPublishDir(Path publishDir) {
+        this.publishDir = publishDir;
+    }
+
+    public String getPublishHost() {
+        return publishHost;
+    }
+
+    public void setPublishHost(String publishHost) {
+        this.publishHost = publishHost;
+    }
+
+    public String getPublishUser() {
+        return publishUser;
+    }
+
+    public void setPublishUser(String publishUser) {
+        this.publishUser = publishUser;
     }
 }

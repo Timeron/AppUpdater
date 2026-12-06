@@ -16,13 +16,17 @@ rem        AppUpdater-X.Y.Z.exe                   - plik uruchomieniowy (z ikona
 rem        app\, runtime\                         - aplikacja + wbudowana Java
 rem        appupdater.properties                  - opis dla AppUpdatera
 rem    target\release\AppUpdater-X.Y.Z.zip        - paczka do rozpakowania
+rem    %RELEASES_DIR%\AppUpdater-X.Y.Z.zip        - kopia paczki we wspolnym folderze wydan
+rem                                                 (domyslnie C:\__Programowanie\__Projekty\__Releases;
+rem                                                 zmienna srodowiskowa RELEASES_DIR zmienia folder)
 rem
 rem  Zip zawiera folder AppUpdater\ - rozpakuj go np. do C:\Aplikacje\
 rem  i uruchom AppUpdater-X.Y.Z.exe. Na docelowym komputerze NIE trzeba
 rem  instalowac Javy (jest wbudowana w folder runtime\).
 rem
-rem  Publikacja: wgraj zip przez SFTP do /files/AppUpdater/. Zainstalowane
-rem  AppUpdatery zobacza nowa wersje i zaktualizuja sie same.
+rem  Publikacja: okno "Publikowanie" w AppUpdaterze (wskaz folder RELEASES_DIR)
+rem  albo recznie przez SFTP do /files/AppUpdater/. Zainstalowane AppUpdatery
+rem  zobacza nowa wersje i zaktualizuja sie same.
 rem
 rem  Wymagania (tylko na komputerze, na ktorym budujesz):
 rem    - JDK 22+ z jpackage (JAVA_HOME albo jpackage w PATH)
@@ -38,6 +42,7 @@ set "RELEASE_DIR=target\release"
 set "ICON=packaging\AppUpdater.ico"
 set "VERSION_PS1=%~dp0packaging\version.ps1"
 set "TAR=%SystemRoot%\System32\tar.exe"
+if not defined RELEASES_DIR set "RELEASES_DIR=C:\__Programowanie\__Projekty\__Releases"
 set "BUMP=%~1"
 
 if /i "%BUMP%"=="/?" goto :usage
@@ -85,7 +90,7 @@ echo === Buduje %APP_NAME% %VERSION% ===
 
 rem --- 1. kompilacja, testy, zaleznosci -------------------------------------
 echo.
-echo [1/4] Kompilacja i testy (Maven)...
+echo [1/5] Kompilacja i testy (Maven)...
 call "%~dp0mvnw.cmd" -B -q clean package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 if errorlevel 1 (
     echo [BLAD] Budowanie Maven nie powiodlo sie.
@@ -94,7 +99,7 @@ if errorlevel 1 (
 
 rem --- 2. jpackage: .exe + wbudowana Java + ikona ---------------------------
 echo.
-echo [2/4] Tworzenie aplikacji .exe (jpackage)...
+echo [2/5] Tworzenie aplikacji .exe (jpackage)...
 "%JPACKAGE%" --type app-image ^
     --name "%EXE_NAME%" ^
     --app-version "%VERSION%" ^
@@ -112,7 +117,7 @@ if errorlevel 1 (
 
 rem --- 3. folder wydania + appupdater.properties ----------------------------
 echo.
-echo [3/4] Przygotowanie folderu %RELEASE_DIR%\%APP_NAME% ...
+echo [3/5] Przygotowanie folderu %RELEASE_DIR%\%APP_NAME% ...
 if exist "%RELEASE_DIR%" rmdir /s /q "%RELEASE_DIR%"
 mkdir "%RELEASE_DIR%"
 move "target\jpackage\%EXE_NAME%" "%RELEASE_DIR%\%APP_NAME%" >nul
@@ -129,10 +134,24 @@ if errorlevel 1 (
 
 rem --- 4. zip ---------------------------------------------------------------
 echo.
-echo [4/4] Pakowanie do %RELEASE_DIR%\%EXE_NAME%.zip ...
+echo [4/5] Pakowanie do %RELEASE_DIR%\%EXE_NAME%.zip ...
 "%TAR%" -a -c -f "%RELEASE_DIR%\%EXE_NAME%.zip" -C "%RELEASE_DIR%" "%APP_NAME%"
 if errorlevel 1 (
     echo [BLAD] Tworzenie zip nie powiodlo sie.
+    goto :fail
+)
+
+rem --- 5. kopia do wspolnego folderu wydan ------------------------------------
+echo.
+echo [5/5] Kopiowanie paczki do %RELEASES_DIR% ...
+if not exist "%RELEASES_DIR%" mkdir "%RELEASES_DIR%"
+if not exist "%RELEASES_DIR%" (
+    echo [BLAD] Nie udalo sie utworzyc folderu %RELEASES_DIR%.
+    goto :fail
+)
+copy /y "%RELEASE_DIR%\%EXE_NAME%.zip" "%RELEASES_DIR%\" >nul
+if errorlevel 1 (
+    echo [BLAD] Nie udalo sie skopiowac paczki do %RELEASES_DIR%.
     goto :fail
 )
 
@@ -141,8 +160,10 @@ echo ===========================================================================
 echo  Gotowe: %APP_NAME% %VERSION%
 echo    Folder: %CD%\%RELEASE_DIR%\%APP_NAME%\%EXE_NAME%.exe
 echo    Paczka: %CD%\%RELEASE_DIR%\%EXE_NAME%.zip
+echo    Kopia:  %RELEASES_DIR%\%EXE_NAME%.zip
 echo.
-echo  Publikacja: wgraj zip przez SFTP do /files/%APP_NAME%/
+echo  Publikacja: AppUpdater -^> Publikowanie (folder %RELEASES_DIR%)
+echo              albo recznie przez SFTP do /files/%APP_NAME%/
 if defined BUMPED echo  Pamietaj o commicie zmiany wersji w pom.xml.
 echo ===========================================================================
 endlocal

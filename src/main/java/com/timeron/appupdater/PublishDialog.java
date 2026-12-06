@@ -1,0 +1,449 @@
+package com.timeron.appupdater;
+
+import com.timeron.appupdater.core.AppConfig;
+import com.timeron.appupdater.core.PublishKey;
+import com.timeron.appupdater.core.PublishPlan;
+import com.timeron.appupdater.core.PublishScanner;
+import com.timeron.appupdater.core.SftpPublisher;
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.concurrent.Task;
+import javafx.geometry.Insets;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.input.Clipboard;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.stage.DirectoryChooser;
+import javafx.stage.Window;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+/**
+ * Publikowanie (na komputerze, na którym powstają aplikacje): porównuje paczki {@code Nazwa-1.2.3.zip}
+ * z podanego folderu z plikami na serwerze i wysyła przez SFTP te, których tam jeszcze nie ma.
+ */
+final class PublishDialog extends Dialog<Void> {
+
+    private static final List<String> STATUS_STYLE_CLASSES = List.of("status-update", "status-ok", "status-muted");
+
+    private final AppConfig config;
+    private final Theme theme;
+
+    private final TextField dirField = new TextField();
+    private final TextField hostField = new TextField();
+    private final TextField userField = new TextField();
+    private final Label keyLabel = new Label();
+    private final Button generateKeyButton = new Button("Wygeneruj klucz");
+    private final Button copyCommandButton = new Button("Kopiuj polecenie dla Pi");
+    private final ObservableList<PublishPlan.Item> items = FXCollections.observableArrayList();
+    private final TableView<PublishPlan.Item> table = new TableView<>(items);
+    private final TextArea log = new TextArea();
+    private final Label statusLabel = new Label();
+    private final ProgressBar progress = new ProgressBar();
+    private final BooleanProperty busy = new SimpleBooleanProperty(false);
+
+    PublishDialog(Window owner, AppConfig config, Theme theme) {
+        this.config = config;
+        this.theme = theme;
+        initOwner(owner);
+        setTitle("Publikowanie");
+        setHeaderText("Wysyłanie nowych wersji aplikacji na serwer");
+        setResizable(true);
+
+        dirField.setText(config.getPublishDir() == null ? "" : config.getPublishDir().toString());
+        dirField.setPromptText("folder z gotowymi paczkami Nazwa-1.2.3.zip");
+        hostField.setText(config.getPublishHost());
+        hostField.setPromptText(AppConfig.DEFAULT_PUBLISH_HOST);
+        userField.setText(config.getPublishUser());
+        userField.setPromptText(AppConfig.DEFAULT_PUBLISH_USER);
+        userField.setPrefColumnCount(14);
+
+        Button browse = new Button("Wybierz…");
+        browse.setOnAction(e -> chooseFolder());
+        generateKeyButton.setOnAction(e -> generateKey());
+        copyCommandButton.setOnAction(e -> copyPiCommand());
+        Button check = new Button("Sprawdź");
+        check.setOnAction(e -> check(null));
+        check.setDefaultButton(true);
+        Button upload = new Button("Wyślij nowe");
+        upload.setOnAction(e -> upload());
+
+        GridPane form = new GridPane();
+        form.setHgap(8);
+        form.setVgap(10);
+        ColumnConstraints grow = new ColumnConstraints();
+        grow.setHgrow(Priority.ALWAYS);
+        form.getColumnConstraints().addAll(new ColumnConstraints(), grow, new ColumnConstraints());
+        form.addRow(0, new Label("Folder z paczkami:"), dirField, browse);
+        HBox server = new HBox(8, hostField, new Label("użytkownik:"), userField);
+        server.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        HBox.setHgrow(hostField, Priority.ALWAYS);
+        form.add(new Label("Serwer SFTP:"), 0, 1);
+        form.add(server, 1, 1, 2, 1);
+        HBox key = new HBox(8, keyLabel, generateKeyButton, copyCommandButton);
+        key.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+        form.add(new Label("Klucz SSH:"), 0, 2);
+        form.add(key, 1, 2, 2, 1);
+
+        createColumns();
+        table.setPlaceholder(new Label("Kliknij \"Sprawdź\", aby porównać folder z serwerem."));
+        table.setPrefHeight(260);
+        VBox.setVgrow(table, Priority.ALWAYS);
+
+        log.setEditable(false);
+        log.setPrefRowCount(6);
+        log.getStyleClass().add("details");
+
+        progress.setMaxWidth(Double.MAX_VALUE);
+        progress.setVisible(false);
+        progress.setManaged(false);
+
+        HBox actions = new HBox(8, check, upload, statusLabel);
+        actions.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+
+        VBox content = new VBox(12, form, actions, progress, table, log);
+        content.setPadding(new Insets(16));
+        content.setPrefWidth(880);
+        getDialogPane().setContent(content);
+
+        ButtonType close = new ButtonType("Zamknij", ButtonBar.ButtonData.CANCEL_CLOSE);
+        getDialogPane().getButtonTypes().add(close);
+        getDialogPane().lookupButton(close).disableProperty().bind(busy);
+
+        check.disableProperty().bind(busy);
+        browse.disableProperty().bind(busy);
+        generateKeyButton.disableProperty().bind(busy);
+        upload.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
+                () -> items.stream().noneMatch(i -> i.state().upload()), items)));
+        upload.textProperty().bind(Bindings.createStringBinding(() -> {
+            long count = items.stream().filter(i -> i.state().upload()).count();
+            return count == 0 ? "Wyślij nowe" : "Wyślij nowe (" + count + ")";
+        }, items));
+
+        updateKeyState();
+        setResultConverter(button -> null);
+    }
+
+    private void createColumns() {
+        TableColumn<PublishPlan.Item, String> name = new TableColumn<>("Aplikacja");
+        name.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().name()));
+        name.setPrefWidth(170);
+        TableColumn<PublishPlan.Item, String> version = new TableColumn<>("Wersja");
+        version.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().version().toString()));
+        version.setPrefWidth(90);
+        TableColumn<PublishPlan.Item, String> server = new TableColumn<>("Na serwerze");
+        server.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(
+                c.getValue().serverNewest() == null ? "—" : c.getValue().serverNewest().toString()));
+        server.setPrefWidth(100);
+        TableColumn<PublishPlan.Item, PublishPlan.State> status = new TableColumn<>("Status");
+        status.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().state()));
+        status.setPrefWidth(230);
+        status.setCellFactory(col -> new TableCell<>() {
+            {
+                getStyleClass().add("status-cell");
+            }
+
+            @Override
+            protected void updateItem(PublishPlan.State state, boolean empty) {
+                super.updateItem(state, empty);
+                getStyleClass().removeAll(STATUS_STYLE_CLASSES);
+                if (empty || state == null) {
+                    setText(null);
+                    return;
+                }
+                setText(state.label());
+                getStyleClass().add(state.upload() ? "status-update"
+                        : state == PublishPlan.State.ON_SERVER ? "status-ok" : "status-muted");
+            }
+        });
+        TableColumn<PublishPlan.Item, String> file = new TableColumn<>("Plik");
+        file.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(relative(c.getValue().pkg().zip())
+                + (c.getValue().pkg().notes() != null ? "  (+ opis zmian)" : "")));
+        file.setPrefWidth(260);
+        table.getColumns().setAll(List.of(name, version, server, status, file));
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+    }
+
+    private String relative(Path path) {
+        Path dir = config.getPublishDir();
+        return dir != null && path.startsWith(dir) ? dir.relativize(path).toString() : path.toString();
+    }
+
+    // ------------------------------------------------------------------ klucz SSH
+
+    private void updateKeyState() {
+        boolean exists = PublishKey.exists();
+        keyLabel.setText(exists ? PublishKey.privateKey().getFileName() + " (gotowy)" : "brak - wygeneruj klucz");
+        generateKeyButton.setVisible(!exists);
+        generateKeyButton.setManaged(!exists);
+        copyCommandButton.setDisable(!exists);
+    }
+
+    private void generateKey() {
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                updateMessage("Generowanie klucza…");
+                PublishKey.generate();
+                return null;
+            }
+        };
+        runTask(task, v -> {
+            updateKeyState();
+            statusLabel.setText("Klucz wygenerowany.");
+            copyPiCommand();
+        });
+    }
+
+    /** Kopiuje do schowka polecenie dopisujące klucz publiczny na Pi i pokazuje instrukcję. */
+    private void copyPiCommand() {
+        String command;
+        try {
+            command = PublishKey.piCommand(PublishKey.readPublicKey());
+        } catch (IOException | IllegalArgumentException e) {
+            showError("Nie udało się odczytać klucza publicznego", MainController.describe(e));
+            return;
+        }
+        ClipboardContent content = new ClipboardContent();
+        content.putString(command);
+        Clipboard.getSystemClipboard().setContent(content);
+        log("Polecenie dla Raspberry Pi skopiowane do schowka:\n" + command);
+
+        TextArea text = new TextArea(command);
+        text.setEditable(false);
+        text.setWrapText(true);
+        text.setPrefRowCount(5);
+        text.getStyleClass().add("details");
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.initOwner(getDialogPane().getScene().getWindow());
+        alert.setTitle("Klucz SSH");
+        alert.setHeaderText("Dodaj klucz na Raspberry Pi (jednorazowo na tym komputerze)");
+        Label steps = new Label("""
+                Polecenie jest już w schowku. Na Raspberry Pi:
+                  1. Zaloguj się na konto administratora, np.:  ssh timeron@timeron-pi.local
+                  2. Wklej polecenie (prawy przycisk myszy w terminalu) i zatwierdź Enterem.
+                  3. Wróć tutaj i kliknij "Sprawdź".
+                Klucz publiczny nie jest tajny; klucz prywatny zostaje na tym komputerze.""");
+        VBox box = new VBox(10, steps, text);
+        box.setPrefWidth(620);
+        alert.getDialogPane().setContent(box);
+        theme.applyTo(alert);
+        alert.showAndWait();
+    }
+
+    // ------------------------------------------------------------------ sprawdzanie i wysyłanie
+
+    /** Zapisuje pola formularza w ustawieniach; {@code null}, gdy są poprawne, w przeciwnym razie opis błędu. */
+    private String saveForm() {
+        String dir = dirField.getText().trim();
+        if (dir.isEmpty()) {
+            return "Wskaż folder z paczkami.";
+        }
+        Path path;
+        try {
+            path = Paths.get(dir);
+        } catch (RuntimeException e) {
+            return "Niepoprawna ścieżka: " + dir;
+        }
+        if (!Files.isDirectory(path)) {
+            return "Folder " + dir + " nie istnieje.";
+        }
+        if (hostField.getText().isBlank() || userField.getText().isBlank()) {
+            return "Podaj adres serwera SFTP i użytkownika.";
+        }
+        config.setPublishDir(path);
+        config.setPublishHost(hostField.getText().trim());
+        config.setPublishUser(userField.getText().trim());
+        try {
+            config.save();
+        } catch (IOException e) {
+            log("Nie udało się zapisać ustawień: " + e.getMessage());
+        }
+        return null;
+    }
+
+    private SftpPublisher publisher() {
+        return new SftpPublisher(config.getPublishHost(), config.getPublishUser(), PublishKey.privateKey());
+    }
+
+    /** @param doneMessage komunikat po udanym sprawdzeniu albo {@code null} (domyślny) */
+    private void check(String doneMessage) {
+        String error = saveForm();
+        if (error != null) {
+            showError("Popraw ustawienia publikowania", error);
+            return;
+        }
+        if (!PublishKey.exists()) {
+            showError("Brak klucza SSH", "Najpierw wygeneruj klucz i dodaj go na Raspberry Pi.");
+            return;
+        }
+        Path dir = config.getPublishDir();
+        SftpPublisher publisher = publisher();
+        Task<CheckResult> task = new Task<>() {
+            @Override
+            protected CheckResult call() throws Exception {
+                updateMessage("Przeglądanie folderu…");
+                PublishScanner.Result local = new PublishScanner().scan(dir);
+                updateMessage("Pobieranie listy plików z serwera…");
+                List<PublishPlan.RemoteFile> remote = PublishPlan.parseListing(publisher.listZips());
+                return new CheckResult(PublishPlan.plan(local.packages(), remote), local.warnings());
+            }
+        };
+        runTask(task, result -> {
+            items.setAll(result.items());
+            result.warnings().forEach(this::log);
+            long toUpload = result.items().stream().filter(i -> i.state().upload()).count();
+            statusLabel.setText(doneMessage != null ? doneMessage
+                    : result.items().isEmpty() ? "W folderze nie ma paczek Nazwa-1.2.3.zip."
+                    : toUpload == 0 ? "Wszystko jest już na serwerze."
+                    : "Do wysłania: " + toUpload);
+        });
+    }
+
+    private void upload() {
+        List<PublishPlan.Item> toUpload = items.stream().filter(i -> i.state().upload()).toList();
+        if (toUpload.isEmpty()) {
+            return;
+        }
+        StringBuilder summary = new StringBuilder();
+        for (PublishPlan.Item item : toUpload) {
+            summary.append("• ").append(item.pkg().name()).append(' ').append(item.pkg().version())
+                    .append("  →  ").append(SftpPublisher.REMOTE_ROOT).append('/')
+                    .append(PublishPlan.remoteName(item, false)).append('\n');
+        }
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, summary.toString(), ButtonType.OK, Buttons.CANCEL);
+        confirm.initOwner(getDialogPane().getScene().getWindow());
+        confirm.setTitle("Potwierdzenie");
+        confirm.setHeaderText("Wysłać na serwer " + toUpload.size() + " paczk" + (toUpload.size() == 1 ? "ę" : "i") + "?");
+        theme.applyTo(confirm);
+        if (confirm.showAndWait().filter(b -> b == ButtonType.OK).isEmpty()) {
+            return;
+        }
+
+        SftpPublisher publisher = publisher();
+        Task<List<String>> task = new Task<>() {
+            @Override
+            protected List<String> call() {
+                List<String> errors = new ArrayList<>();
+                int index = 0;
+                for (PublishPlan.Item item : toUpload) {
+                    index++;
+                    String label = item.pkg().name() + " " + item.pkg().version();
+                    updateMessage("[" + index + "/" + toUpload.size() + "] Wysyłanie " + label + "…");
+                    updateProgress(index - 1, toUpload.size());
+                    try {
+                        publisher.upload(item);
+                        String line = "Wysłano " + label + " → " + SftpPublisher.REMOTE_ROOT + "/"
+                                + PublishPlan.remoteName(item, false);
+                        javafx.application.Platform.runLater(() -> log(line));
+                    } catch (IOException | RuntimeException e) {
+                        errors.add(label + ": " + MainController.describe(e));
+                    }
+                }
+                updateProgress(toUpload.size(), toUpload.size());
+                return errors;
+            }
+        };
+        runTask(task, errors -> {
+            int ok = toUpload.size() - errors.size();
+            errors.forEach(e -> log("BŁĄD " + e));
+            if (!errors.isEmpty()) {
+                showError("Nie wszystkie paczki zostały wysłane", String.join("\n\n", errors));
+            }
+            check("Wysłano: " + ok + (errors.isEmpty() ? "" : ", błędy: " + errors.size())
+                    + ". Serwer dopisze je do index.json w ciągu 1–2 minut.");
+        });
+    }
+
+    // ------------------------------------------------------------------ pomocnicze
+
+    private void chooseFolder() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Folder z paczkami do publikacji");
+        try {
+            Path current = Paths.get(dirField.getText().trim());
+            if (Files.isDirectory(current)) {
+                chooser.setInitialDirectory(current.toFile());
+            }
+        } catch (RuntimeException ignored) {
+            // brak katalogu początkowego
+        }
+        File selected = chooser.showDialog(getDialogPane().getScene().getWindow());
+        if (selected != null) {
+            dirField.setText(selected.getAbsolutePath());
+            items.clear();
+        }
+    }
+
+    private void log(String line) {
+        log.appendText((log.getText().isEmpty() ? "" : "\n") + line);
+    }
+
+    private <T> void runTask(Task<T> task, Consumer<T> onSuccess) {
+        busy.set(true);
+        progress.setVisible(true);
+        progress.setManaged(true);
+        progress.progressProperty().bind(task.progressProperty());
+        statusLabel.textProperty().bind(task.messageProperty());
+        Runnable finish = () -> {
+            statusLabel.textProperty().unbind();
+            progress.progressProperty().unbind();
+            progress.setVisible(false);
+            progress.setManaged(false);
+            busy.set(false);
+        };
+        task.setOnSucceeded(e -> {
+            finish.run();
+            onSuccess.accept(task.getValue());
+        });
+        task.setOnFailed(e -> {
+            finish.run();
+            statusLabel.setText("Błąd.");
+            String message = MainController.describe(task.getException());
+            log("BŁĄD " + message);
+            showError("Wystąpił błąd", message);
+        });
+        Thread thread = new Thread(task, "appupdater-publish");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void showError(String header, String content) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, content, ButtonType.OK);
+        alert.initOwner(getDialogPane().getScene().getWindow());
+        alert.setTitle("Błąd");
+        alert.setHeaderText(header);
+        alert.getDialogPane().setMinWidth(520);
+        theme.applyTo(alert);
+        alert.showAndWait();
+    }
+
+    private record CheckResult(List<PublishPlan.Item> items, List<String> warnings) {
+    }
+}
