@@ -23,6 +23,8 @@ public final class SftpPublisher {
     /** Katalog z danymi widziany przez konto SFTP (chroot na Pi: /srv/appupdater/files). */
     public static final String REMOTE_ROOT = "/files";
 
+    static final String KEY_REJECTED = "Serwer odrzucił klucz SSH.";
+
     private final String host;
     private final String user;
     private final Path key;
@@ -37,6 +39,33 @@ public final class SftpPublisher {
         this.host = host.trim();
         this.user = user.trim();
         this.key = key;
+    }
+
+    /** Czy serwer wpuszcza ten klucz. */
+    public enum Access {
+        /** Logowanie kluczem działa - nic nie trzeba robić. */
+        ACCEPTED,
+        /** Serwer połączył się, ale odrzucił klucz - trzeba go dodać na Pi. */
+        REJECTED,
+        /** Nie udało się sprawdzić (serwer niedostępny, zły adres itp.). */
+        UNKNOWN
+    }
+
+    /** Wynik {@link #checkAccess()}; {@code detail} - opis błędu przy {@link Access#UNKNOWN}. */
+    public record AccessResult(Access access, String detail) {
+    }
+
+    /** Próbne logowanie kluczem (bez zmian na serwerze). */
+    public AccessResult checkAccess() {
+        try {
+            run(List.of("pwd"));
+            return new AccessResult(Access.ACCEPTED, "");
+        } catch (IOException e) {
+            String message = e.getMessage() == null ? "" : e.getMessage();
+            return message.startsWith(KEY_REJECTED)
+                    ? new AccessResult(Access.REJECTED, message)
+                    : new AccessResult(Access.UNKNOWN, message);
+        }
     }
 
     /** Ścieżki zipów na serwerze względem {@link #REMOTE_ROOT}, np. {@code FilmKraker/FilmKraker-1.0.7.zip}. */
@@ -114,7 +143,7 @@ public final class SftpPublisher {
         String all = String.join("\n", lines);
         String lower = all.toLowerCase(Locale.ROOT);
         if (lower.contains("permission denied")) {
-            return "Serwer odrzucił klucz SSH. Dodaj klucz publiczny na Raspberry Pi "
+            return KEY_REJECTED + " Dodaj klucz publiczny na Raspberry Pi "
                     + "(przycisk \"Kopiuj polecenie dla Pi\" w oknie Publikowanie).";
         }
         if (lower.contains("could not resolve hostname")) {

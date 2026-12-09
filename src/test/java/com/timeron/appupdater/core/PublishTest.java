@@ -170,4 +170,18 @@ class PublishTest {
     private PublishScanner.Package pkg(String name, String version) {
         return new PublishScanner.Package(name, Version.parse(version), dir.resolve(name + "-" + version + ".zip"), null);
     }
+
+    @Test
+    void fingerprintMatchesSshKeygen() {
+        // odcisk z "ssh-keygen -lf" dla tego klucza publicznego
+        String key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFqeVegsEZsNAfu+hGZ0a86qSJw2LtSlAW7Ak8PnCzEr appupdater-publish@PC";
+        assertEquals("SHA256:I9AsuS675qSgWGO8r8Loi8HQUHHos5bKUF0a6hrzdc0", PublishKey.fingerprint(key));
+        assertThrows(IllegalArgumentException.class, () -> PublishKey.fingerprint("ssh-ed25519"));
+    }
+
+    @Test
+    void rejectedKeyMessageIsRecognizable() {
+        assertTrue(SftpPublisher.describeError(List.of("user@pi: Permission denied (publickey,password)."))
+                .startsWith(SftpPublisher.KEY_REJECTED));
+    }
 }

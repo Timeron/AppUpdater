@@ -6,6 +6,7 @@ import com.timeron.appupdater.core.PublishKey;
 import com.timeron.appupdater.core.PublishPlan;
 import com.timeron.appupdater.core.PublishScanner;
 import com.timeron.appupdater.core.SftpPublisher;
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
@@ -42,6 +43,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -93,7 +96,7 @@ final class PublishDialog extends Dialog<Void> {
         Button browse = new Button("Wybierz…");
         browse.setOnAction(e -> chooseFolder());
         generateKeyButton.setOnAction(e -> generateKey());
-        copyCommandButton.setOnAction(e -> copyPiCommand());
+        copyCommandButton.setOnAction(e -> showKeyPopup(false));
         Button check = new Button("Sprawdź");
         check.setOnAction(e -> check(null));
         check.setDefaultButton(true);
@@ -191,7 +194,8 @@ final class PublishDialog extends Dialog<Void> {
 
     private void updateKeyState() {
         boolean exists = PublishKey.exists();
-        keyLabel.setText(exists ? PublishKey.privateKey().getFileName() + " (gotowy)" : "brak - wygeneruj klucz");
+        keyLabel.setText(exists ? "wygenerowany na tym komputerze (" + PublishKey.privateKey().getFileName() + ")"
+                : "brak na tym komputerze - wygeneruj klucz");
         generateKeyButton.setVisible(!exists);
         generateKeyButton.setManaged(!exists);
         copyCommandButton.setDisable(!exists);
@@ -209,15 +213,26 @@ final class PublishDialog extends Dialog<Void> {
         runTask(task, v -> {
             updateKeyState();
             statusLabel.setText("Klucz wygenerowany.");
-            copyPiCommand();
+            showKeyPopup(true);
         });
     }
 
-    /** Kopiuje do schowka polecenie dopisujące klucz publiczny na Pi i pokazuje instrukcję. */
-    private void copyPiCommand() {
+    private static final DateTimeFormatter KEY_DATE = DateTimeFormatter.ofPattern("d.MM.yyyy HH:mm");
+
+    /**
+     * Okno "Klucz SSH": czy klucz jest już na tym komputerze, czy Raspberry Pi go zna (próbne logowanie
+     * w tle) i - jeśli trzeba - polecenie dla Pi (kopiowane do schowka).
+     *
+     * @param justGenerated klucz został właśnie wygenerowany
+     */
+    private void showKeyPopup(boolean justGenerated) {
+        String publicKey;
         String command;
+        String fingerprint;
         try {
-            command = PublishKey.piCommand(PublishKey.readPublicKey());
+            publicKey = PublishKey.readPublicKey();
+            command = PublishKey.piCommand(publicKey);
+            fingerprint = PublishKey.fingerprint(publicKey);
         } catch (IOException | IllegalArgumentException e) {
             showError("Nie udało się odczytać klucza publicznego", MainController.describe(e));
             return;
@@ -227,26 +242,100 @@ final class PublishDialog extends Dialog<Void> {
         Clipboard.getSystemClipboard().setContent(content);
         log("Polecenie dla Raspberry Pi skopiowane do schowka:\n" + command);
 
+        String created = PublishKey.created()
+                .map(t -> KEY_DATE.format(t.toInstant().atZone(ZoneId.systemDefault())))
+                .orElse("?");
+        Label localState = new Label(justGenerated
+                ? "Klucz został właśnie wygenerowany (" + created + ")."
+                : "Klucz jest już wygenerowany (" + created + ") - nie trzeba tworzyć nowego.");
+        localState.setWrapText(true);
+        localState.getStyleClass().add("message-ok");
+        Label localDetails = new Label(PublishKey.privateKey() + "\nOdcisk: " + fingerprint);
+        localDetails.getStyleClass().add("hint");
+        localDetails.setWrapText(true);
+
+        Label piState = new Label("Sprawdzanie, czy Raspberry Pi zna ten klucz…");
+        piState.setWrapText(true);
+        piState.getStyleClass().add("hint");
+
+        GridPane state = new GridPane();
+        state.setHgap(10);
+        state.setVgap(6);
+        Label onComputer = new Label("Ten komputer:");
+        Label onPi = new Label("Raspberry Pi:");
+        onComputer.setMinWidth(Label.USE_PREF_SIZE);
+        onPi.setMinWidth(Label.USE_PREF_SIZE);
+        state.add(onComputer, 0, 0);
+        state.add(new VBox(2, localState, localDetails), 1, 0);
+        state.add(onPi, 0, 1);
+        state.add(piState, 1, 1);
+        ColumnConstraints grow = new ColumnConstraints();
+        grow.setHgrow(Priority.ALWAYS);
+        state.getColumnConstraints().addAll(new ColumnConstraints(), grow);
+
         TextArea text = new TextArea(command);
         text.setEditable(false);
         text.setWrapText(true);
         text.setPrefRowCount(5);
         text.getStyleClass().add("details");
-        Alert alert = new Alert(Alert.AlertType.INFORMATION);
-        alert.initOwner(getDialogPane().getScene().getWindow());
-        alert.setTitle("Klucz SSH");
-        alert.setHeaderText("Dodaj klucz na Raspberry Pi (jednorazowo na tym komputerze)");
         Label steps = new Label("""
-                Polecenie jest już w schowku. Na Raspberry Pi:
+                Polecenie jest w schowku. Jeśli Raspberry Pi nie zna klucza (jednorazowo na tym komputerze):
                   1. Zaloguj się na konto administratora, np.:  ssh timeron@timeron-pi.local
                   2. Wklej polecenie (prawy przycisk myszy w terminalu) i zatwierdź Enterem.
                   3. Wróć tutaj i kliknij "Sprawdź".
                 Klucz publiczny nie jest tajny; klucz prywatny zostaje na tym komputerze.""");
-        VBox box = new VBox(10, steps, text);
-        box.setPrefWidth(620);
+        VBox instructions = new VBox(10, steps, text);
+
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.initOwner(getDialogPane().getScene().getWindow());
+        alert.setTitle("Klucz SSH");
+        alert.setHeaderText("Klucz SSH do publikowania");
+        VBox box = new VBox(14, state, instructions);
+        box.setPrefWidth(660);
         alert.getDialogPane().setContent(box);
         theme.applyTo(alert);
+
+        // do próby logowania wystarczy adres i użytkownik - folder z paczkami nie jest potrzebny
+        SftpPublisher publisher;
+        try {
+            publisher = new SftpPublisher(hostField.getText(), userField.getText(), PublishKey.privateKey());
+        } catch (IllegalArgumentException e) {
+            publisher = null;
+            piState.setText("Nie sprawdzono: " + e.getMessage());
+        }
+        if (publisher != null) {
+            SftpPublisher checked = publisher;
+            Thread thread = new Thread(() -> {
+                SftpPublisher.AccessResult result = checked.checkAccess();
+                Platform.runLater(() -> showPiAccess(result, piState, instructions, alert));
+            }, "appupdater-key-check");
+            thread.setDaemon(true);
+            thread.start();
+        }
         alert.showAndWait();
+    }
+
+    private void showPiAccess(SftpPublisher.AccessResult result, Label piState, VBox instructions, Alert alert) {
+        piState.getStyleClass().removeAll("hint", "message-ok", "message-error");
+        switch (result.access()) {
+            case ACCEPTED -> {
+                piState.setText("Zna ten klucz - nic nie trzeba robić, możesz publikować.");
+                piState.getStyleClass().add("message-ok");
+                instructions.setVisible(false);
+                instructions.setManaged(false);
+            }
+            case REJECTED -> {
+                piState.setText("Nie zna jeszcze tego klucza - trzeba go dodać na Pi poleceniem poniżej.");
+                piState.getStyleClass().add("message-error");
+            }
+            case UNKNOWN -> {
+                piState.setText("Nie udało się sprawdzić: " + result.detail());
+                piState.getStyleClass().add("message-error");
+            }
+        }
+        if (alert.isShowing()) {
+            alert.getDialogPane().getScene().getWindow().sizeToScene();
+        }
     }
 
     // ------------------------------------------------------------------ sprawdzanie i wysyłanie

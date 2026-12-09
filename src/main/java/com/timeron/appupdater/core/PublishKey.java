@@ -7,6 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Base64;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -33,6 +38,33 @@ public final class PublishKey {
 
     public static boolean exists() {
         return Files.isRegularFile(privateKey()) && Files.isRegularFile(publicKeyFile());
+    }
+
+    /** Kiedy klucz został wygenerowany na tym komputerze (data pliku klucza prywatnego). */
+    public static Optional<FileTime> created() {
+        try {
+            return exists() ? Optional.of(Files.getLastModifiedTime(privateKey())) : Optional.empty();
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Odcisk klucza publicznego w formacie OpenSSH ({@code SHA256:...}) - taki sam, jak pokazuje
+     * {@code ssh-keygen -lf} na Pi, więc można porównać, czy dodano właściwy klucz.
+     */
+    public static String fingerprint(String publicKey) {
+        String[] parts = publicKey.trim().split("\\s+");
+        if (parts.length < 2) {
+            throw new IllegalArgumentException("Nieprawidłowy klucz publiczny");
+        }
+        try {
+            byte[] blob = Base64.getDecoder().decode(parts[1]);
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(blob);
+            return "SHA256:" + Base64.getEncoder().withoutPadding().encodeToString(hash);
+        } catch (IllegalArgumentException | NoSuchAlgorithmException e) {
+            throw new IllegalArgumentException("Nieprawidłowy klucz publiczny", e);
+        }
     }
 
     /** Tworzy nowy klucz ed25519 przez {@code ssh-keygen} (wbudowany w Windows 10/11). */
