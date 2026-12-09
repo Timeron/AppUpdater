@@ -34,7 +34,6 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 
 import java.io.ByteArrayInputStream;
@@ -489,17 +488,8 @@ final class PublishDialog extends Dialog<Void> {
     // ------------------------------------------------------------------ pomocnicze
 
     private void chooseFolder() {
-        DirectoryChooser chooser = new DirectoryChooser();
-        chooser.setTitle("Folder z paczkami do publikacji");
-        try {
-            Path current = Paths.get(dirField.getText().trim());
-            if (Files.isDirectory(current)) {
-                chooser.setInitialDirectory(current.toFile());
-            }
-        } catch (RuntimeException ignored) {
-            // brak katalogu początkowego
-        }
-        File selected = chooser.showDialog(getDialogPane().getScene().getWindow());
+        File selected = FolderChooser.choose(getDialogPane().getScene().getWindow(),
+                "Folder z paczkami do publikacji", dirField.getText()).orElse(null);
         if (selected != null) {
             dirField.setText(selected.getAbsolutePath());
             items.clear();

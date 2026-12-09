@@ -22,7 +22,6 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
-import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
@@ -229,17 +228,8 @@ final class SettingsDialog extends Dialog<Boolean> {
     }
 
     private void chooseFolder() {
-        DirectoryChooser chooser = new DirectoryChooser();
-        chooser.setTitle("Folder z aplikacjami");
-        try {
-            Path current = Paths.get(appsDirField.getText().trim());
-            if (Files.isDirectory(current)) {
-                chooser.setInitialDirectory(current.toFile());
-            }
-        } catch (RuntimeException ignored) {
-            // brak katalogu początkowego
-        }
-        File selected = chooser.showDialog(getDialogPane().getScene().getWindow());
+        File selected = FolderChooser.choose(getDialogPane().getScene().getWindow(),
+                "Folder z aplikacjami", appsDirField.getText()).orElse(null);
         if (selected != null) {
             appsDirField.setText(selected.getAbsolutePath());
         }
