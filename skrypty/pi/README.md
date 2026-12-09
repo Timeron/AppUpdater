@@ -14,7 +14,8 @@
 - **SFTP** (konto `appupdaterftp`, zamknięte w `/srv/appupdater`) – tylko do wgrywania.
 - **nginx** – udostępnia `/srv/appupdater/files` przez HTTP tylko do odczytu i tylko w sieci lokalnej.
 - **appupdater-index.py** – co minutę (timer systemd) tworzy `index.json` z najnowszą wersją każdej aplikacji,
-  sumą SHA-256 i opisem zmian. Pomija pliki w trakcie wgrywania i uszkodzone zipy.
+  sumą SHA-256 i opisem zmian, a w polu `previous` – starsze wersje (do wyboru w oknie „Instalacja”).
+  Pomija pliki w trakcie wgrywania i uszkodzone zipy.
 
 ## Pliki
 
@@ -60,7 +61,7 @@ Ręcznie:
 3. Opcjonalnie wgraj opis zmian jako `/files/FilmKraker/FilmKraker-1.0.7.txt` (UTF-8). AppUpdater go wyświetli.
 4. Po około 1–2 minutach nowa wersja pojawi się w `index.json`.
 
-Starsze zipy możesz zostawić. Jeśli najnowszy okaże się uszkodzony, `index.json` wskaże poprzednią poprawną wersję.
+Starsze zipy warto zostawić – w oknie „Instalacja” można zainstalować wybraną starszą wersję. Jeśli najnowszy okaże się uszkodzony, `index.json` wskaże poprzednią poprawną wersję.
 Żeby wycofać wersję, usuń jej zip z serwera.
 
 ## Klucz SSH do publikowania z AppUpdatera

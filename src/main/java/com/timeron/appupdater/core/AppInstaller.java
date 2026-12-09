@@ -48,8 +48,17 @@ public final class AppInstaller {
      * @return folder z zainstalowaną aplikacją
      */
     public Path install(Path zip, RemoteApp remote, LocalApp existing) throws IOException {
+        return install(zip, remote, existing, ProgressListener.NONE);
+    }
+
+    /** Jak {@link #install(Path, RemoteApp, LocalApp)}, z postępem rozpakowywania (w bajtach). */
+    public Path install(Path zip, RemoteApp remote, LocalApp existing, ProgressListener extractProgress)
+            throws IOException {
         if (existing != null) {
             checkNotRunning(existing);
+        }
+        if (existing == null && !isPlainFolderName(remote.name())) {
+            throw new IOException("Niepoprawna nazwa aplikacji: " + remote.name());
         }
         Path target = existing != null ? existing.folder() : appsDir.resolve(remote.name());
         if (existing == null && Files.exists(target)) {
@@ -59,7 +68,7 @@ public final class AppInstaller {
         Path staging = ensureDir(workDir.resolve("staging")).resolve(target.getFileName() + "-" + remote.version());
         FileUtils.deleteRecursively(staging);
         try {
-            FileUtils.extractZip(zip, staging);
+            FileUtils.extractZip(zip, staging, extractProgress);
             try (Stream<Path> content = Files.list(staging)) {
                 if (content.findAny().isEmpty()) {
                     throw new IOException("Paczka " + zip.getFileName() + " jest pusta");
@@ -174,6 +183,13 @@ public final class AppInstaller {
         if (!running.isEmpty()) {
             throw new AppRunningException(app.name(), running);
         }
+    }
+
+    /** Nazwa nadaje się na folder bezpośrednio w folderze z aplikacjami (bez ścieżek i znaków specjalnych). */
+    static boolean isPlainFolderName(String name) {
+        return name != null && !name.isBlank() && !name.equals(".") && !name.equals("..")
+                && name.chars().noneMatch(c -> c < 32 || "\\/:*?\"<>|".indexOf(c) >= 0)
+                && !name.endsWith(".") && !name.endsWith(" ");
     }
 
     private static boolean isInside(Path file, Path folder) {

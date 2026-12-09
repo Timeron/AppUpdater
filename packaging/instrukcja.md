@@ -23,6 +23,9 @@ Kliknij **Sprawdź aktualizacje**. Status każdej aplikacji pokazuje kolorowa pl
 - **Aktualizuj zaznaczoną** – aktualizuje aplikację zaznaczoną w tabeli.
 - **Aktualizuj wszystkie** – aktualizuje wszystkie aplikacje z nową wersją.
 - **Przywróć poprzednią wersję** – wraca do kopii zapasowej zrobionej przy ostatniej aktualizacji.
+- **Instalacja** – lista aplikacji z serwera, których nie masz jeszcze na komputerze. Zaznacz jedną lub kilka
+  (Ctrl, Shift) i kliknij **Zainstaluj zaznaczone**. Domyślnie instalowana jest najnowsza wersja; starszą wybierzesz
+  w kolumnie **Wersja**. Postęp pobierania i rozpakowywania widać przy każdej aplikacji.
 
 > Przed aktualizacją zamknij aktualizowaną aplikację. Twoje dane (wskazane przez autora aplikacji)
 > zostają zachowane, a poprzednia wersja trafia do kopii zapasowej.

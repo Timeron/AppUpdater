@@ -19,7 +19,9 @@ i na żądanie podmienia programy na nowsze.
   - rozpakowuje ją do katalogu tymczasowego i podmienia folder przez zmianę nazwy,
   - zachowuje pliki użytkownika wskazane w `preserve`,
   - w razie błędu zostawia nienaruszoną starą wersję.
-- **Instalacja nowych aplikacji**, które są na serwerze, a nie ma ich jeszcze na tym komputerze.
+- **Instalacja nowych aplikacji:** okno „Instalacja” pokazuje aplikacje z serwera, których nie ma jeszcze w folderze
+  z aplikacjami. Domyślnie instaluje najnowszą wersję; w kolumnie „Wersja” można wybrać starszą (lista `previous`
+  w `index.json`). Każda aplikacja ma pasek postępu pobierania i rozpakowywania; można zaznaczyć kilka naraz.
 - **Kopia zapasowa:** poprzednia wersja każdej aplikacji jest zachowywana. Przycisk „Przywróć poprzednią wersję” cofa aktualizację.
 - **Samoaktualizacja:** jeśli na serwerze jest nowsza wersja AppUpdatera, program pokazuje pasek z przyciskiem
   „Zaktualizuj AppUpdatera”. Po kliknięciu sam się podmienia i uruchamia ponownie.
@@ -48,7 +50,9 @@ i na żądanie podmienia programy na nowsze.
 - **SFTP** (konto `appupdaterftp`, zamknięte w chroot) służy tylko do wgrywania nowych wersji.
 - **nginx** udostępnia paczki przez HTTP tylko do odczytu i tylko w sieci lokalnej. AppUpdater nie zna żadnego hasła.
 - **`appupdater-index.py`** (timer systemd co minutę) tworzy `index.json` z najnowszą wersją każdej aplikacji,
-  jej sumą SHA-256 i opisem zmian. Pomija pliki w trakcie wgrywania i uszkodzone zipy.
+  jej sumą SHA-256 i opisem zmian oraz listą starszych wersji (`previous`, do okna „Instalacja”).
+  Pomija pliki w trakcie wgrywania i uszkodzone zipy. Po zmianie skryptu zainstaluj go na Pi ponownie
+  (`sudo install -m 755 appupdater-index.py /usr/local/bin/`).
 
 Szczegóły konfiguracji serwera: [`skrypty/pi/README.md`](skrypty/pi/README.md).
 

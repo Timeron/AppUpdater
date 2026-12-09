@@ -12,15 +12,18 @@ Przegląda katalog z paczkami (domyślnie /srv/appupdater/files) o strukturze:
     └── InnaApka/
         └── InnaApka-2.3.0.zip
 
-i zapisuje files/index.json z najnowszą wersją każdej aplikacji:
+i zapisuje files/index.json z najnowszą wersją każdej aplikacji oraz listą starszych wersji
+("previous", od najnowszej - do wyboru w oknie "Instalacja"; starsze AppUpdatery ją ignorują):
 
     {"formatVersion": 1, "apps": [{"name": "FilmKraker", "version": "1.0.7",
-      "file": "FilmKraker/FilmKraker-1.0.7.zip", "sha256": "...", "size": 123, "notes": "..."}]}
+      "file": "FilmKraker/FilmKraker-1.0.7.zip", "sha256": "...", "size": 123, "notes": "...",
+      "previous": [{"version": "1.0.6", "file": "FilmKraker/FilmKraker-1.0.6.zip",
+                    "sha256": "...", "size": 120, "notes": ""}]}]}
 
 Zasady:
   - nazwa zipa musi mieć postać <NazwaKatalogu>-<wersja>.zip (wielkość liter bez znaczenia),
   - pliki zmienione w ciągu ostatnich --min-age sekund są pomijane (wgrywanie w toku),
-  - zip jest sprawdzany (testzip); uszkodzony jest pomijany i brana jest poprzednia wersja,
+  - każdy zip jest sprawdzany (testzip); uszkodzony jest pomijany (jako najnowsza brana jest poprzednia wersja),
   - wyniki (SHA-256, poprawność) są zapamiętywane w pliku cache, więc duże pliki
     nie są liczone przy każdym uruchomieniu,
   - index.json jest zapisywany atomowo i tylko wtedy, gdy się zmienił.
@@ -131,6 +134,7 @@ def build_index(root, cache, min_age, verbose):
             candidates.append((version_key(m.group("version")), m.group("version"), f, st))
 
         candidates.sort(key=lambda c: c[0], reverse=True)
+        entry = None
         for _, version, f, st in candidates:
             rel = f"{app_dir.name}/{f.name}"
             cache_key = f"{rel}|{st.st_size}|{int(st.st_mtime)}"
@@ -143,20 +147,24 @@ def build_index(root, cache, min_age, verbose):
             if not result.get("ok"):
                 log(f"POMIJAM {rel}: {result.get('error')}")
                 continue
-            apps.append({
-                "name": app_dir.name,
+            version_entry = {
                 "version": version,
                 "file": rel,
                 "sha256": result["sha256"],
                 "size": st.st_size,
                 "notes": read_notes(f),
-            })
-            if verbose:
-                log(f"{app_dir.name}: {version}")
-            break
-        else:
-            if verbose and not candidates:
-                log(f"{app_dir.name}: brak paczek")
+            }
+            if entry is None:
+                # najnowsza poprawna wersja
+                entry = {"name": app_dir.name, **version_entry, "previous": []}
+                apps.append(entry)
+                if verbose:
+                    log(f"{app_dir.name}: {version}")
+            else:
+                # starsze wersje - do wyboru w oknie "Instalacja"
+                entry["previous"].append(version_entry)
+        if entry is None and verbose and not candidates:
+            log(f"{app_dir.name}: brak paczek")
     return {"formatVersion": 1, "apps": apps}, new_cache
 
 

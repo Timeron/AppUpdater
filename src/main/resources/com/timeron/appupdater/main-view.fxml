@@ -20,6 +20,7 @@
         <VBox>
             <ToolBar styleClass="app-toolbar">
                 <Button fx:id="checkButton" text="Sprawdź aktualizacje" onAction="#onCheck" defaultButton="true"/>
+                <Button fx:id="installButton" text="Instalacja" onAction="#onInstall"/>
                 <Separator/>
                 <Button fx:id="updateSelectedButton" text="Aktualizuj zaznaczoną" onAction="#onUpdateSelected"/>
                 <Button fx:id="updateAllButton" text="Aktualizuj wszystkie" onAction="#onUpdateAll"/>

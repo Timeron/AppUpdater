@@ -395,3 +395,12 @@
 /* ===== komunikaty (np. test połączenia) ===== */
 .message-ok    { -fx-text-fill: -c-ok; }
 .message-error { -fx-text-fill: -c-error; }
+
+/* ---------------------------------------------------------------- okno Instalacja */
+.hint {
+    -fx-text-fill: -c-text-muted;
+}
+.table-view .combo-box {
+    -fx-padding: 0;
+    -fx-background-insets: 0;
+}

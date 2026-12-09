@@ -116,17 +116,41 @@ public final class UpdateServerClient implements AutoCloseable {
                 continue;
             }
             String name = string(app, "name");
-            String file = string(app, "file");
-            String sha256 = string(app, "sha256");
-            Optional<Version> version = Version.tryParse(string(app, "version"));
-            if (name == null || file == null || sha256 == null || version.isEmpty()) {
+            RemoteApp latest = name == null ? null : entry(name, app);
+            if (latest == null) {
                 continue;
             }
-            long size = app.get("size") instanceof BigDecimal n ? n.longValue() : 0;
-            String notes = string(app, "notes");
-            result.add(new RemoteApp(name, version.get(), file, sha256, size, notes == null ? "" : notes));
+            // starsze wersje (od generatora z 2026-12); starszy serwer ich nie podaje
+            List<RemoteApp> previous = new ArrayList<>();
+            if (app.get("previous") instanceof List<?> list) {
+                for (Object old : list) {
+                    if (old instanceof Map<?, ?> oldMap) {
+                        RemoteApp version = entry(name, oldMap);
+                        if (version != null && latest.version().isNewerThan(version.version())
+                                && previous.stream().noneMatch(p -> p.version().compareTo(version.version()) == 0)) {
+                            previous.add(version);
+                        }
+                    }
+                }
+            }
+            previous.sort((a, b) -> b.version().compareTo(a.version()));
+            result.add(new RemoteApp(latest.name(), latest.version(), latest.file(), latest.sha256(), latest.size(),
+                    latest.notes(), previous));
         }
         return result;
+    }
+
+    /** Jeden wpis wersji albo {@code null}, gdy brakuje wymaganych pól. */
+    private static RemoteApp entry(String name, Map<?, ?> map) {
+        String file = string(map, "file");
+        String sha256 = string(map, "sha256");
+        Optional<Version> version = Version.tryParse(string(map, "version"));
+        if (file == null || sha256 == null || version.isEmpty()) {
+            return null;
+        }
+        long size = map.get("size") instanceof BigDecimal n ? n.longValue() : 0;
+        String notes = string(map, "notes");
+        return new RemoteApp(name, version.get(), file, sha256, size, notes == null ? "" : notes);
     }
 
     /**

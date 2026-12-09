@@ -53,6 +53,7 @@ import java.util.function.Consumer;
 public class MainController {
 
     @FXML private Button checkButton;
+    @FXML private Button installButton;
     @FXML private Button updateSelectedButton;
     @FXML private Button updateAllButton;
     @FXML private Button restoreButton;
@@ -126,6 +127,8 @@ public class MainController {
         checkButton.disableProperty().bind(busy);
         settingsButton.disableProperty().bind(busy);
         publishButton.disableProperty().bind(busy);
+        installButton.disableProperty().bind(busy);
+        installButton.setTooltip(new Tooltip("Pobierz i zainstaluj aplikacje z serwera, których nie ma jeszcze w folderze"));
         updateSelectedButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(() -> {
             AppStatus s = table.getSelectionModel().getSelectedItem();
             return s == null || !s.canInstall();
@@ -363,6 +366,19 @@ public class MainController {
             }
         };
         runTask(task, v -> scanLocal("Przywrócono " + current.name() + " " + versionText(backup.get()) + "."));
+    }
+
+    /** Pobranie i rozpakowanie aplikacji z serwera, których jeszcze nie ma w folderze z aplikacjami. */
+    @FXML
+    private void onInstall() {
+        if (!config.isComplete() && !openSettings()) {
+            return;
+        }
+        InstallDialog dialog = new InstallDialog(stage, config, theme());
+        theme().applyTo(dialog);
+        if (dialog.showAndWait().orElse(false)) {
+            scanLocal("Zainstalowano nowe aplikacje.");
+        }
     }
 
     /** Wysyłanie nowych wersji z folderu z paczkami na serwer (komputer deweloperski). */

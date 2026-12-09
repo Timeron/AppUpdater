@@ -2,12 +2,12 @@ package com.timeron.appupdater.core;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
-import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.DosFileAttributeView;
 import java.util.Collections;
@@ -73,11 +73,23 @@ final class FileUtils {
      * (ścieżkami wychodzącymi poza katalog docelowy).
      */
     static void extractZip(Path zip, Path dest) throws IOException {
+        extractZip(zip, dest, ProgressListener.NONE);
+    }
+
+    /**
+     * Jak {@link #extractZip(Path, Path)}, z postępem liczonym w bajtach po rozpakowaniu
+     * ({@code total} = suma rozmiarów plików z archiwum).
+     */
+    static void extractZip(Path zip, Path dest, ProgressListener progress) throws IOException {
         Files.createDirectories(dest);
         Path destRoot = dest.toAbsolutePath().normalize();
         try (ZipFile zipFile = new ZipFile(zip.toFile())) {
             List<? extends ZipEntry> entries = Collections.list(zipFile.entries());
             String root = commonRoot(entries);
+            long total = entries.stream().mapToLong(e -> Math.max(0, e.getSize())).sum();
+            long done = 0;
+            byte[] buffer = new byte[64 * 1024];
+            progress.onProgress(0, total);
             for (ZipEntry entry : entries) {
                 String name = entry.getName().replace('\\', '/');
                 if (root != null) {
@@ -99,8 +111,14 @@ final class FileUtils {
                     Files.createDirectories(out);
                 } else {
                     Files.createDirectories(out.getParent());
-                    try (InputStream in = zipFile.getInputStream(entry)) {
-                        Files.copy(in, out, StandardCopyOption.REPLACE_EXISTING);
+                    try (InputStream in = zipFile.getInputStream(entry);
+                         OutputStream os = Files.newOutputStream(out)) {
+                        int n;
+                        while ((n = in.read(buffer)) != -1) {
+                            os.write(buffer, 0, n);
+                            done += n;
+                            progress.onProgress(done, Math.max(done, total));
+                        }
                     }
                 }
             }
