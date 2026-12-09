@@ -29,7 +29,7 @@ i na żądanie podmienia programy na nowsze.
   `%APPDATA%\AppUpdater\config.properties`.
 - **Publikowanie (komputer deweloperski):** okno „Publikowanie” porównuje paczki `Nazwa-1.2.3.zip` z wybranego
   folderu z plikami na serwerze i wysyła przez SFTP te, których tam jeszcze nie ma, do właściwego katalogu.
-- **Agent powiadomień (opcjonalny):** ikona w zasobniku systemowym, która startuje razem z Windows,
+- **Agent powiadomień (opcjonalny):** ikona w zasobniku systemowym (start razem z Windows przez skrót w Autostarcie),
   sprawdza serwer przy uruchomieniu i potem co ustawiony czas (domyślnie raz na dobę), i pokazuje powiadomienie
   o nowych wersjach. Kliknięcie powiadomienia
   otwiera AppUpdatera z zaznaczoną aplikacją do aktualizacji. Włączany w Ustawieniach.
@@ -179,19 +179,22 @@ Samoaktualizacja działa tylko w wersji zbudowanej przez `deploy.bat`, a nie prz
   ([`packaging/AppUpdaterAgent.properties`](packaging/AppUpdaterAgent.properties)): Serial GC, sterta do 64 MB,
   tylko kompilator C1. Między sprawdzeniami zajmuje ok. 64 MB pamięci prywatnej (domyślne ustawienia Javy: ~370 MB)
   i praktycznie nie używa procesora. Połączenie HTTP jest zamykane po każdym sprawdzeniu.
-  W wydaniach sprzed 1.0.8 agentem był `AppUpdater.exe --agent`; po samoaktualizacji autostart przełącza się sam.
 - Włącza się go w Ustawieniach („Powiadamiaj o nowych wersjach”). Tam też ustawia się, co ile ma sprawdzać serwer
   (od 15 minut do 7 dni, domyślnie 1 dzień), osobno na każdym komputerze. Zmiana działa od razu, bez restartu agenta:
   następne sprawdzenie liczy się od ostatniego udanego.
-  AppUpdater dopisuje wtedy agenta do autostartu (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
-  wartość `AppUpdaterAgent`, bez uprawnień administratora) i od razu go uruchamia.
+  AppUpdater uruchamia wtedy agenta (przez Eksploratora, jak dwuklik) przy każdym swoim starcie.
+- **Start z Windows** ustawia użytkownik: przycisk „Ustaw…” w Ustawieniach otwiera folder Autostart
+  (`shell:startup`) i folder programu z zaznaczonym `AppUpdaterAgent.exe` - wystarczy przeciągnąć go z Alt
+  (albo prawym przyciskiem → „Utwórz skróty tutaj”). Wyłączenie = usunięcie skrótu. Ustawienia pokazują stan
+  (rozpoznają też wpis `AppUpdaterAgent` w kluczu `Run` ze starszych wersji). AppUpdater celowo nie dopisuje się
+  do autostartu sam: antywirusy (np. AVG, IDP.Generic) blokują programy i skrypty, które to robią.
 - Pierwsze sprawdzenie następuje zaraz po uruchomieniu (czyli przy starcie Windows), potem co ustawiony czas.
   O każdej wersji agent powiadamia raz. Gdy serwer jest niedostępny (np. poza domem albo sieć nie jest jeszcze
   gotowa po zalogowaniu), nic nie pokazuje, ponawia próbę co 15 minut, a stan widać w podpowiedzi ikony.
 - Kliknięcie powiadomienia lub ikony otwiera AppUpdatera z argumentem `--select=<Nazwa>`: program sprawdza
   aktualizacje i zaznacza tę aplikację. Menu ikony (prawy przycisk): Otwórz, Sprawdź teraz, Zamknij agenta.
-- Po wyłączeniu w Ustawieniach agent zamyka się sam w ciągu kilkunastu sekund, a wpis autostartu jest usuwany.
-- Przy każdym starcie AppUpdater poprawia ścieżkę w autostarcie (na wypadek przeniesienia folderu).
+- Po wyłączeniu w Ustawieniach agent zamyka się sam w ciągu kilkunastu sekund (skrót w Autostarcie zostaje,
+  ale agent od razu się zamknie; po przeniesieniu folderu skrót trzeba utworzyć ponownie).
   Samoaktualizacja zamyka agenta przed podmianą plików, a nowa wersja uruchamia go ponownie.
 - Przy włączonym trybie „Nie przeszkadzać” Windows nie pokazuje dymków, tylko odkłada je do centrum powiadomień.
 
@@ -219,7 +222,7 @@ mvnw.cmd test           REM testy jednostkowe
     ├── Launcher.java                   start: okno albo agent (--agent)
     ├── AppUpdaterApplication.java      start JavaFX
     ├── TrayAgent.java                  agent powiadomień w zasobniku
-    ├── AgentControl.java               włączanie agenta i autostartu
+    ├── AgentControl.java               uruchamianie agenta, folder Autostart
     ├── PublishDialog.java              okno publikowania paczek na serwer
     ├── MainController.java             okno główne
     ├── SettingsDialog.java             okno ustawień

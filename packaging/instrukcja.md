@@ -36,8 +36,9 @@ Jeśli aplikacja ma instrukcję, zaznacz ją i kliknij **Instrukcja** albo klikn
 
 ## Powiadomienia o nowych wersjach
 
-W **Ustawieniach** możesz włączyć agenta. Działa w zasobniku systemowym, startuje razem z Windows
-i co ustawiony czas sprawdza serwer. Kliknięcie powiadomienia otwiera AppUpdatera z zaznaczoną aplikacją.
+W **Ustawieniach** możesz włączyć agenta. Działa w zasobniku systemowym i co ustawiony czas sprawdza serwer.
+Aby startował razem z Windows, kliknij w Ustawieniach **Ustaw…** przy „Start z Windows” i przeciągnij
+zaznaczony `AppUpdaterAgent.exe` do otwartego folderu Autostart z wciśniętym **Alt**. Aby wyłączyć - usuń ten skrót. Kliknięcie powiadomienia otwiera AppUpdatera z zaznaczoną aplikacją.
 
 ## Motyw
 

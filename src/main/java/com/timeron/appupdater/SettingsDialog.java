@@ -1,11 +1,14 @@
 package com.timeron.appupdater;
 
 import com.timeron.appupdater.core.AppConfig;
+import com.timeron.appupdater.core.Autostart;
 import com.timeron.appupdater.core.RemoteApp;
 import com.timeron.appupdater.core.UpdateServerClient;
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonType;
@@ -14,14 +17,17 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.stage.DirectoryChooser;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -34,7 +40,9 @@ final class SettingsDialog extends Dialog<Boolean> {
     private final TextField serverUrlField = new TextField();
     private final Label testResult = new Label();
     private final ComboBox<Theme> themeBox = new ComboBox<>();
-    private final CheckBox agentBox = new CheckBox("Powiadamiaj o nowych wersjach (agent w zasobniku, startuje z Windows)");
+    private final CheckBox agentBox = new CheckBox("Powiadamiaj o nowych wersjach (agent w zasobniku systemowym)");
+    private final Label autostartLabel = new Label();
+    private final Button autostartButton = new Button("Ustaw…");
     private final ComboBox<Integer> intervalBox = new ComboBox<>();
 
     /** Częstotliwość sprawdzania przez agenta, w minutach. */
@@ -88,6 +96,24 @@ final class SettingsDialog extends Dialog<Boolean> {
             agentBox.setText(agentBox.getText() + " - tylko w wersji .exe");
         }
 
+        autostartButton.setOnAction(e -> openAutostart());
+        autostartButton.setTooltip(new Tooltip(
+                "Otwiera folder Autostart Windows i folder programu - przeciągnij do Autostartu skrót do agenta"));
+        if (!AgentControl.isAvailable()) {
+            autostartButton.setDisable(true);
+            autostartLabel.setText("tylko w wersji .exe");
+        } else {
+            refreshAutostart();
+            // po powrocie z okna skryptu pokazujemy aktualny stan
+            setOnShown(e -> getDialogPane().getScene().getWindow().focusedProperty().addListener((obs, was, focused) -> {
+                if (focused) {
+                    refreshAutostart();
+                }
+            }));
+        }
+        HBox autostartRow = new HBox(10, autostartLabel, autostartButton);
+        autostartRow.setAlignment(Pos.CENTER_LEFT);
+
         GridPane grid = new GridPane();
         grid.setHgap(8);
         grid.setVgap(10);
@@ -101,7 +127,9 @@ final class SettingsDialog extends Dialog<Boolean> {
         grid.add(new Label("Agent:"), 0, 3);
         grid.add(agentBox, 1, 3, 2, 1);
         grid.addRow(4, new Label("Sprawdzaj co:"), intervalBox);
-        grid.add(testResult, 1, 5, 2, 1);
+        grid.add(new Label("Start z Windows:"), 0, 5);
+        grid.add(autostartRow, 1, 5, 2, 1);
+        grid.add(testResult, 1, 6, 2, 1);
         appsDirField.setPrefColumnCount(36);
 
         getDialogPane().setContent(grid);
@@ -127,6 +155,26 @@ final class SettingsDialog extends Dialog<Boolean> {
             config.setAgentIntervalMinutes(intervalBox.getValue());
             return true;
         });
+    }
+
+    /** Odczytuje stan autostartu w tle (reg query) i pokazuje go obok przycisku. */
+    private void refreshAutostart() {
+        Thread thread = new Thread(() -> {
+            Autostart.State state = AgentControl.autostartState();
+            Platform.runLater(() -> autostartLabel.setText("Agent startuje z Windows: " + state.label()));
+        }, "appupdater-autostart-state");
+        thread.setDaemon(true);
+        thread.start();
+    }
+
+    private void openAutostart() {
+        try {
+            AgentControl.openAutostartFolders();
+            showMessage("Przeciągnij zaznaczony AppUpdaterAgent.exe do folderu Autostart z wciśniętym Alt "
+                    + "(albo prawym przyciskiem - \"Utwórz skróty tutaj\"). Aby wyłączyć, usuń ten skrót.", "message-ok");
+        } catch (IOException e) {
+            showMessage(MainController.describe(e), "message-error");
+        }
     }
 
     /** "15 minut", "1 godzinę", "3 godziny", "1 dzień", "7 dni" - do zdania "Sprawdzaj co …". */

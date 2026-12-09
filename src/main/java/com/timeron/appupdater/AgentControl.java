@@ -57,24 +57,49 @@ final class AgentControl {
     }
 
     /**
-     * Uzgadnia autostart i działanie agenta z ustawieniami: włączony agent jest dopisywany do autostartu
-     * (z aktualną ścieżką .exe - zmienia się po aktualizacji) i uruchamiany, jeśli jeszcze nie działa.
-     * Wyłączony agent sam się zamyka, gdy zobaczy zmianę w ustawieniach.
-     * Wywoływać poza wątkiem interfejsu (uruchamia PowerShell).
+     * Uruchamia agenta, jeśli jest włączony w ustawieniach i jeszcze nie działa. Wyłączony agent sam się
+     * zamyka, gdy zobaczy zmianę w ustawieniach. Autostartu z Windows nie zmienia - skrót w folderze
+     * Autostart tworzy użytkownik (zob. {@link #openAutostartFolders()}).
      */
     static void apply(AppConfig config) throws IOException {
         Optional<Path> exe = agentExe();
-        if (exe.isEmpty()) {
+        if (exe.isEmpty() || !config.isAgentEnabled() || AgentLock.isAgentRunning()) {
             return;
         }
-        if (config.isAgentEnabled()) {
-            Autostart.enable(exe.get());
-            if (!AgentLock.isAgentRunning()) {
-                start(exe.get(), Autostart.AGENT_ARG);
-            }
+        if (exe.get().getFileName().toString().equalsIgnoreCase(AGENT_EXE)) {
+            // AppUpdaterAgent.exe ma --agent wbudowane - Eksplorator uruchamia go jak dwuklik,
+            // poza obiektem zadania okna głównego i bez PowerShella
+            startViaExplorer(exe.get());
         } else {
-            Autostart.disable();
+            start(exe.get(), Autostart.AGENT_ARG); // starsze wydanie bez AppUpdaterAgent.exe
         }
+    }
+
+    /** Stan autostartu agenta z Windows; wywoływać poza wątkiem interfejsu. */
+    static Autostart.State autostartState() {
+        return appDir().map(Autostart::state).orElse(Autostart.State.UNKNOWN);
+    }
+
+    /**
+     * Otwiera dwa okna Eksploratora: folder Autostart Windows oraz folder programu z zaznaczonym
+     * {@value #AGENT_EXE}. Skrót tworzy użytkownik (przeciągnięcie z Alt) - antywirus nie blokuje
+     * takiej zmiany, w przeciwieństwie do dopisywania autostartu przez program lub skrypt.
+     */
+    static void openAutostartFolders() throws IOException {
+        Path agent = appDir().map(dir -> dir.resolve(AGENT_EXE)).filter(Files::isRegularFile)
+                .orElseThrow(() -> new IOException("Brak pliku " + AGENT_EXE + " w folderze programu."));
+        Path startup = Autostart.startupFolder()
+                .orElseThrow(() -> new IOException("Nie znaleziono folderu Autostart (brak zmiennej APPDATA)."));
+        Files.createDirectories(startup);
+        new ProcessBuilder("explorer.exe", startup.toString()).start();
+        new ProcessBuilder("explorer.exe", "/select," + agent).start();
+    }
+
+    /** Otwiera plik przez Eksploratora Windows (jak dwuklik) - proces nie jest potomkiem AppUpdatera. */
+    private static void startViaExplorer(Path file) throws IOException {
+        new ProcessBuilder("explorer.exe", file.toAbsolutePath().toString())
+                .directory(file.getParent().toFile())
+                .start();
     }
 
     /** Otwiera okno AppUpdatera; {@code selectApp} - aplikacja do zaznaczenia po sprawdzeniu aktualizacji. */
