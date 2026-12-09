@@ -12,26 +12,41 @@ public final class PublishPlan {
     }
 
     public enum State {
-        NEW_APP("Nowa aplikacja - do wysłania", true),
-        NEW_VERSION("Nowa wersja - do wysłania", true),
-        ON_SERVER("Jest już na serwerze", false),
-        SERVER_NEWER("Na serwerze jest nowsza wersja", false),
-        LOCAL_NEWER("W folderze jest nowsza wersja", false);
+        NEW_APP("Nowa aplikacja - do wysłania", true, true),
+        NEW_VERSION("Nowa wersja - do wysłania", true, true),
+        ON_SERVER("Jest już na serwerze", false, false),
+        /** Starsza niż najnowsza na serwerze i jej tam nie ma - można ją wysłać (np. do okna "Instalacja"). */
+        SERVER_NEWER("Starsza wersja - brak na serwerze", false, true),
+        /** W folderze jest nowsza wersja, a tej nie ma na serwerze - można ją wysłać. */
+        LOCAL_NEWER("Starsza wersja - brak na serwerze", false, true);
 
         private final String label;
         private final boolean upload;
+        private final boolean uploadable;
 
-        State(String label, boolean upload) {
+        State(String label, boolean upload, boolean uploadable) {
             this.label = label;
             this.upload = upload;
+            this.uploadable = uploadable;
         }
 
         public String label() {
             return label;
         }
 
+        /** Domyślnie zaznaczona do wysłania (nowa wersja lub aplikacja). */
         public boolean upload() {
             return upload;
+        }
+
+        /** Można ją wysłać - nie ma jej jeszcze na serwerze (także starsza wersja, na życzenie). */
+        public boolean uploadable() {
+            return uploadable;
+        }
+
+        /** Starsza wersja, której nie ma na serwerze - wysyłana tylko po zaznaczeniu. */
+        public boolean older() {
+            return uploadable && !upload;
         }
     }
 

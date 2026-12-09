@@ -86,7 +86,9 @@ Przy pierwszym uruchomieniu wskaż folder z aplikacjami i adres serwera (domyśl
    `Nazwa-1.2.3.txt` z opisem zmian; mogą też leżeć w podfolderach, np. `Wydania\FilmKraker\`).
 2. Za pierwszym razem kliknij „Wygeneruj klucz”. Polecenie dla Pi trafi do schowka: wklej je w terminalu Pi
    (`ssh timeron@timeron-pi.local`). Szczegóły: [`skrypty/pi/README.md`](skrypty/pi/README.md#klucz-ssh-do-publikowania-z-appupdatera).
-3. Kliknij „Sprawdź”, a potem „Wyślij nowe”.
+3. Kliknij „Sprawdź”, a potem „Wyślij zaznaczone”. Nowe wersje są zaznaczone od razu. Starsze wersje, których nie ma
+   na serwerze, zaznacz ręcznie albo przyciskiem „Zaznacz starsze” – trafią do listy `previous` (okno „Instalacja”),
+   a najnowsza wersja na serwerze się nie zmieni.
 
 Wysyłana jest tylko najnowsza wersja każdej aplikacji z folderu i tylko wtedy, gdy na serwerze nie ma tej
 ani nowszej wersji. Plik jest wgrywany pod tymczasową nazwą i przemianowywany na końcu, więc serwer nigdy nie

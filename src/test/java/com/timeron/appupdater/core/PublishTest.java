@@ -12,6 +12,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -88,6 +89,12 @@ class PublishTest {
         assertEquals(PublishPlan.State.NEW_APP, plan.get("NowaApka 1.0.0").state());
         assertEquals("NowaApka", plan.get("NowaApka 1.0.0").remoteFolder());
         assertEquals(PublishPlan.State.ON_SERVER, plan.get("Stara 1.0.0").state());
+        // starsze wersje, których nie ma na serwerze, można wysłać na życzenie
+        assertTrue(plan.get("Notatnik 2.0.0").state().older());
+        assertTrue(plan.get("NowaApka 0.9.0").state().older());
+        assertTrue(plan.get("FilmKraker 1.0.8").state().uploadable());
+        assertFalse(plan.get("FilmKraker 1.0.8").state().older());
+        assertFalse(plan.get("Stara 1.0.0").state().uploadable());
     }
 
     @Test

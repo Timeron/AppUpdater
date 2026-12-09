@@ -9,8 +9,10 @@ import com.timeron.appupdater.core.SftpPublisher;
 import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.concurrent.Task;
@@ -19,10 +21,13 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
+import javafx.scene.control.Tooltip;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
@@ -45,6 +50,7 @@ import java.nio.file.Paths;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,6 +79,10 @@ final class PublishDialog extends Dialog<Void> {
     private final Label statusLabel = new Label();
     private final ProgressBar progress = new ProgressBar();
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
+    /** Zaznaczenie "Wyślij" dla paczek, których nie ma na serwerze; klucz: ścieżka zipa. */
+    private final Map<Path, BooleanProperty> chosen = new HashMap<>();
+    private final IntegerProperty chosenCount = new SimpleIntegerProperty(0);
+    private final IntegerProperty olderCount = new SimpleIntegerProperty(0);
     /** Ikony aplikacji z paczek; klucz: ścieżka, rozmiar i data zmiany zipa. */
     private final Map<String, Optional<Image>> icons = new ConcurrentHashMap<>();
 
@@ -99,7 +109,11 @@ final class PublishDialog extends Dialog<Void> {
         Button check = new Button("Sprawdź");
         check.setOnAction(e -> check(null));
         check.setDefaultButton(true);
-        Button upload = new Button("Wyślij nowe");
+        Button upload = new Button("Wyślij zaznaczone");
+        Button selectOlder = new Button("Zaznacz starsze");
+        selectOlder.setTooltip(new Tooltip("Zaznacza też starsze wersje, których nie ma jeszcze na serwerze "
+                + "(będzie je można zainstalować w oknie \"Instalacja\")"));
+        selectOlder.setOnAction(e -> selectOlder());
         upload.setOnAction(e -> upload());
 
         GridPane form = new GridPane();
@@ -132,7 +146,7 @@ final class PublishDialog extends Dialog<Void> {
         progress.setVisible(false);
         progress.setManaged(false);
 
-        HBox actions = new HBox(8, check, upload, statusLabel);
+        HBox actions = new HBox(8, check, upload, selectOlder, statusLabel);
         actions.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
         VBox content = new VBox(12, form, actions, progress, table, log);
@@ -147,18 +161,27 @@ final class PublishDialog extends Dialog<Void> {
         check.disableProperty().bind(busy);
         browse.disableProperty().bind(busy);
         generateKeyButton.disableProperty().bind(busy);
-        upload.disableProperty().bind(busy.or(Bindings.createBooleanBinding(
-                () -> items.stream().noneMatch(i -> i.state().upload()), items)));
-        upload.textProperty().bind(Bindings.createStringBinding(() -> {
-            long count = items.stream().filter(i -> i.state().upload()).count();
-            return count == 0 ? "Wyślij nowe" : "Wyślij nowe (" + count + ")";
-        }, items));
+        upload.disableProperty().bind(busy.or(chosenCount.isEqualTo(0)));
+        upload.textProperty().bind(Bindings.createStringBinding(() -> chosenCount.get() == 0
+                ? "Wyślij zaznaczone" : "Wyślij zaznaczone (" + chosenCount.get() + ")", chosenCount));
+        selectOlder.disableProperty().bind(busy.or(olderCount.isEqualTo(0)));
+        selectOlder.visibleProperty().bind(olderCount.greaterThan(0));
+        selectOlder.managedProperty().bind(selectOlder.visibleProperty());
 
         updateKeyState();
+        // bez tego fokus trafia na "Zamknij" i Enter zamyka okno zamiast uruchomić "Sprawdź"
+        setOnShown(e -> check.requestFocus());
         setResultConverter(button -> null);
     }
 
     private void createColumns() {
+        TableColumn<PublishPlan.Item, PublishPlan.Item> send = new TableColumn<>("Wyślij");
+        send.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue()));
+        send.setCellFactory(col -> new SendCell());
+        send.setPrefWidth(60);
+        send.setMinWidth(60);
+        send.setMaxWidth(60);
+        send.setSortable(false);
         TableColumn<PublishPlan.Item, String> name = new TableColumn<>("Aplikacja");
         name.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue().pkg().name()));
         name.setPrefWidth(170);
@@ -180,7 +203,7 @@ final class PublishDialog extends Dialog<Void> {
         file.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(relative(c.getValue().pkg().zip())
                 + (c.getValue().pkg().notes() != null ? "  (+ opis zmian)" : "")));
         file.setPrefWidth(260);
-        table.getColumns().setAll(List.of(name, version, server, status, file));
+        table.getColumns().setAll(List.of(send, name, version, server, status, file));
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
     }
 
@@ -398,18 +421,80 @@ final class PublishDialog extends Dialog<Void> {
             }
         };
         runTask(task, result -> {
-            items.setAll(result.items());
+            setItems(result.items());
             result.warnings().forEach(this::log);
             long toUpload = result.items().stream().filter(i -> i.state().upload()).count();
+            long older = olderCount.get();
+            String olderText = older == 0 ? "" : " Starszych wersji spoza serwera: " + older + " (można je zaznaczyć).";
             statusLabel.setText(doneMessage != null ? doneMessage
                     : result.items().isEmpty() ? "W folderze nie ma paczek Nazwa-1.2.3.zip."
-                    : toUpload == 0 ? "Wszystko jest już na serwerze."
-                    : "Do wysłania: " + toUpload);
+                    : toUpload == 0 && older == 0 ? "Wszystko jest już na serwerze."
+                    : "Nowych do wysłania: " + toUpload + "." + olderText);
         });
     }
 
+    /** Ustawia wiersze tabeli; nowe wersje są zaznaczone do wysłania, starsze - nie. */
+    private void setItems(List<PublishPlan.Item> list) {
+        chosen.clear();
+        for (PublishPlan.Item item : list) {
+            if (item.state().uploadable()) {
+                BooleanProperty selected = new SimpleBooleanProperty(item.state().upload());
+                selected.addListener((obs, was, now) -> updateChosenCount());
+                chosen.put(item.pkg().zip(), selected);
+            }
+        }
+        olderCount.set((int) list.stream().filter(i -> i.state().older()).count());
+        items.setAll(list);
+        updateChosenCount();
+    }
+
+    private void updateChosenCount() {
+        chosenCount.set((int) chosen.values().stream().filter(BooleanProperty::get).count());
+    }
+
+    private void selectOlder() {
+        items.stream().filter(i -> i.state().older())
+                .forEach(i -> chosen.get(i.pkg().zip()).set(true));
+    }
+
+    private List<PublishPlan.Item> chosenItems() {
+        return items.stream().filter(i -> {
+            BooleanProperty selected = chosen.get(i.pkg().zip());
+            return selected != null && selected.get();
+        }).toList();
+    }
+
+    /** Pole "Wyślij": tylko dla paczek, których nie ma na serwerze. */
+    private final class SendCell extends TableCell<PublishPlan.Item, PublishPlan.Item> {
+        private final CheckBox box = new CheckBox();
+        private BooleanProperty bound;
+
+        SendCell() {
+            setAlignment(javafx.geometry.Pos.CENTER);
+            box.disableProperty().bind(busy);
+        }
+
+        @Override
+        protected void updateItem(PublishPlan.Item item, boolean empty) {
+            super.updateItem(item, empty);
+            if (bound != null) {
+                box.selectedProperty().unbindBidirectional(bound);
+                bound = null;
+            }
+            BooleanProperty selected = empty || item == null ? null : chosen.get(item.pkg().zip());
+            if (selected == null) {
+                setGraphic(null);
+                return;
+            }
+            box.setSelected(selected.get());
+            box.selectedProperty().bindBidirectional(selected);
+            bound = selected;
+            setGraphic(box);
+        }
+    }
+
     private void upload() {
-        List<PublishPlan.Item> toUpload = items.stream().filter(i -> i.state().upload()).toList();
+        List<PublishPlan.Item> toUpload = chosenItems();
         if (toUpload.isEmpty()) {
             return;
         }
@@ -492,7 +577,7 @@ final class PublishDialog extends Dialog<Void> {
                 "Folder z paczkami do publikacji", dirField.getText()).orElse(null);
         if (selected != null) {
             dirField.setText(selected.getAbsolutePath());
-            items.clear();
+            setItems(List.of());
         }
     }
 
