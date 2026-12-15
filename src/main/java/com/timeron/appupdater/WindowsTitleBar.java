@@ -17,6 +17,9 @@ import java.util.Locale;
  * {@code DwmSetWindowAttribute(DWMWA_USE_IMMERSIVE_DARK_MODE)} przez Foreign Function API
  * (Java 22+). Okno znajdujemy po tytule, sprawdzając, czy należy do naszego procesu.
  * Na innych systemach lub przy błędzie nic się nie dzieje.
+ * <p>
+ * Windows 10 nie przerysowuje paska od razu po zmianie atrybutu (nowy kolor pojawiał się dopiero
+ * po przełączeniu okien), więc tam dodatkowo przełączamy stan aktywności ramki ({@code WM_NCACTIVATE}).
  */
 final class WindowsTitleBar {
 
@@ -26,17 +29,24 @@ final class WindowsTitleBar {
 
     /** SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED - tylko przerysowanie ramki. */
     private static final int SWP_REFRESH_FRAME = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020;
+    private static final int WM_NCACTIVATE = 0x0086;
+    /** Windows 11 przerysowuje pasek sam; Java 23 zgłasza go jako "Windows 11". */
+    private static final boolean WINDOWS_10 = "Windows 10".equals(System.getProperty("os.name"));
 
     private static final MethodHandle FIND_WINDOW_EX;
     private static final MethodHandle GET_WINDOW_THREAD_PROCESS_ID;
     private static final MethodHandle DWM_SET_WINDOW_ATTRIBUTE;
     private static final MethodHandle SET_WINDOW_POS;
+    private static final MethodHandle SEND_MESSAGE;
+    private static final MethodHandle GET_FOREGROUND_WINDOW;
 
     static {
         MethodHandle findWindowEx = null;
         MethodHandle getWindowThreadProcessId = null;
         MethodHandle dwmSetWindowAttribute = null;
         MethodHandle setWindowPos = null;
+        MethodHandle sendMessage = null;
+        MethodHandle getForegroundWindow = null;
         if (System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")) {
             try {
                 Linker linker = Linker.nativeLinker();
@@ -54,6 +64,11 @@ final class WindowsTitleBar {
                         FunctionDescriptor.of(ValueLayout.JAVA_INT,
                                 ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT,
                                 ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT));
+                sendMessage = linker.downcallHandle(user32.find("SendMessageW").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.JAVA_LONG,
+                                ValueLayout.ADDRESS, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG));
+                getForegroundWindow = linker.downcallHandle(user32.find("GetForegroundWindow").orElseThrow(),
+                        FunctionDescriptor.of(ValueLayout.ADDRESS));
             } catch (Throwable e) {
                 findWindowEx = null;
             }
@@ -62,6 +77,8 @@ final class WindowsTitleBar {
         GET_WINDOW_THREAD_PROCESS_ID = getWindowThreadProcessId;
         DWM_SET_WINDOW_ATTRIBUTE = dwmSetWindowAttribute;
         SET_WINDOW_POS = setWindowPos;
+        SEND_MESSAGE = sendMessage;
+        GET_FOREGROUND_WINDOW = getForegroundWindow;
     }
 
     private WindowsTitleBar() {
@@ -95,10 +112,24 @@ final class WindowsTitleBar {
                     // bez tego nowy kolor pojawia się dopiero po ponownej aktywacji okna
                     int ignored = (int) SET_WINDOW_POS.invokeExact(
                             hwnd, MemorySegment.NULL, 0, 0, 0, 0, SWP_REFRESH_FRAME);
+                    if (WINDOWS_10) {
+                        repaintCaption(hwnd);
+                    }
                 }
             }
         } catch (Throwable ignored) {
             // kosmetyka - brak ciemnego paska tytułu nie jest błędem
         }
+    }
+
+    /**
+     * Wymusza przerysowanie paska tytułu na Windows 10: ramka na chwilę dostaje przeciwny stan
+     * aktywności i wraca do właściwego (aktywne okno - aktywna ramka, pozostałe - nieaktywna).
+     */
+    private static void repaintCaption(MemorySegment hwnd) throws Throwable {
+        MemorySegment foreground = (MemorySegment) GET_FOREGROUND_WINDOW.invokeExact();
+        long active = foreground.address() == hwnd.address() ? 1 : 0;
+        long ignored = (long) SEND_MESSAGE.invokeExact(hwnd, WM_NCACTIVATE, 1 - active, 0L);
+        ignored = (long) SEND_MESSAGE.invokeExact(hwnd, WM_NCACTIVATE, active, 0L);
     }
 }

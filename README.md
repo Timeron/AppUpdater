@@ -159,6 +159,10 @@ dodaje `appupdater.properties` i pakuje całość do `target\release\AppUpdater-
 Na koniec kopiuje zip do wspólnego folderu wydań `C:\__Programowanie\__Projekty\__Releases` (inny folder: zmienna
 środowiskowa `RELEASES_DIR`) - stamtąd okno „Publikowanie” wyśle go na serwer.
 
+Okno ma oszczędne ustawienia Javy (`--java-options` w `deploy.bat`): Serial GC, sterta od 16 do 256 MB
+oddawana systemowi po odśmiecaniu, tylko kompilator C1 i mniejsze stosy wątków. W pomiarze na 1.0.15 pamięć
+prywatna spadła z ok. 196 do 121 MB, liczba wątków z 53 do 36, a czas procesora przy starcie o połowę.
+
 Żeby wydać nową wersję AppUpdatera:
 1. Uruchom `deploy.bat patch`.
 2. Wyślij zip na serwer: „Publikowanie” z folderem `__Releases` albo ręcznie do `/files/AppUpdater/`.

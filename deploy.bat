@@ -106,6 +106,10 @@ if errorlevel 1 (
 )
 
 rem --- 2. jpackage: .exe + wbudowana Java + ikona ---------------------------
+rem Opcje Javy okna (pomiar w 1.0.15: pamiec prywatna 196 -> 121 MB, 53 -> 36 watkow, CPU startu o polowe):
+rem   SerialGC + -Xms16m -Xmx256m + Min/MaxHeapFreeRatio - mala sterta oddawana systemowi,
+rem   TieredStopAtLevel=1 - tylko kompilator C1, -Xss512k - mniejsze stosy watkow.
+rem Agent ma wlasne, jeszcze oszczedniejsze opcje w packaging\AppUpdaterAgent.properties.
 echo.
 echo [2/5] Tworzenie aplikacji .exe (jpackage)...
 "%JPACKAGE%" --type app-image ^
@@ -115,6 +119,7 @@ echo [2/5] Tworzenie aplikacji .exe (jpackage)...
     --description "AppUpdater - aktualizacja aplikacji z serwera" ^
     --icon "%ICON%" ^
     --java-options "--enable-native-access=com.timeron.appupdater" ^
+    --java-options "-XX:+UseSerialGC -Xms16m -Xmx256m -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:TieredStopAtLevel=1 -Xss512k" ^
     --module-path "target\%APP_NAME%-%VERSION%.jar;target\libs" ^
     --module "%MAIN_MODULE%" ^
     --add-launcher "AppUpdaterAgent=packaging\AppUpdaterAgent.properties" ^
