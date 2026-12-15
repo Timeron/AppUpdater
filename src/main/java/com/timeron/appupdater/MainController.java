@@ -3,6 +3,8 @@ package com.timeron.appupdater;
 import com.timeron.appupdater.core.AppConfig;
 import com.timeron.appupdater.core.AppInfo;
 import com.timeron.appupdater.core.AppInstaller;
+import com.timeron.appupdater.core.AppLog;
+import com.timeron.appupdater.core.Errors;
 import com.timeron.appupdater.core.SelfUpdater;
 import javafx.application.Platform;
 import javafx.scene.layout.HBox;
@@ -36,11 +38,6 @@ import javafx.scene.shape.SVGPath;
 import javafx.stage.Stage;
 
 import java.io.IOException;
-import java.net.ConnectException;
-import java.net.UnknownHostException;
-import java.net.http.HttpConnectTimeoutException;
-import java.net.http.HttpTimeoutException;
-import java.nio.channels.UnresolvedAddressException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -171,7 +168,7 @@ public class MainController {
         try {
             config.save();
         } catch (IOException e) {
-            showError("Nie udało się zapisać ustawień", describe(e));
+            showError("Nie udało się zapisać ustawień", Errors.describe(e), e);
         }
     }
 
@@ -206,7 +203,7 @@ public class MainController {
             manualWindows.add(window);
             window.setOnHidden(e -> manualWindows.remove(window));
         } catch (IOException | RuntimeException e) {
-            showError("Nie udało się otworzyć instrukcji", describe(e));
+            showError("Nie udało się otworzyć instrukcji", Errors.describe(e), e);
         }
     }
 
@@ -274,7 +271,7 @@ public class MainController {
             setRows(AppStatus.compare(result.locals(), lastRemote));
             if (result.error() != null) {
                 statusLabel.setText("Nie udało się połączyć z serwerem.");
-                showError("Błąd połączenia z serwerem", describe(result.error()));
+                showError("Błąd połączenia z serwerem", Errors.describe(result.error()), result.error());
             } else {
                 long updates = rows.stream().filter(s -> s.state() == AppStatus.State.UPDATE_AVAILABLE).count();
                 statusLabel.setText(updates == 0
@@ -365,7 +362,11 @@ public class MainController {
                 return null;
             }
         };
-        runTask(task, v -> scanLocal("Przywrócono " + current.name() + " " + versionText(backup.get()) + "."));
+        AppLog.info("Przywracanie " + current.name() + ": " + versionText(current) + " → " + versionText(backup.get()));
+        runTask(task, v -> {
+            AppLog.info("Przywrócono " + current.name() + " " + versionText(backup.get()));
+            scanLocal("Przywrócono " + current.name() + " " + versionText(backup.get()) + ".");
+        });
     }
 
     /** Pobranie i rozpakowanie aplikacji z serwera, których jeszcze nie ma w folderze z aplikacjami. */
@@ -444,6 +445,7 @@ public class MainController {
                         + "Poprzednia wersja zostanie zachowana jako kopia zapasowa.")) {
             return;
         }
+        AppLog.info("Samoaktualizacja AppUpdatera: " + AppInfo.version() + " → " + remote.version());
         String serverUrl = config.getServerUrl();
         Task<SelfUpdater.Prepared> task = new Task<>() {
             @Override
@@ -469,7 +471,7 @@ public class MainController {
             try {
                 selfUpdater.launch(prepared, ProcessHandle.current().pid());
             } catch (IOException e) {
-                showError("Nie udało się uruchomić aktualizacji", describe(e));
+                showError("Nie udało się uruchomić aktualizacji", Errors.describe(e), e);
                 return;
             }
             Platform.exit();
@@ -511,7 +513,10 @@ public class MainController {
                     String prefix = "[" + index + "/" + toUpdate.size() + "] " + s.name() + ": ";
                     RemoteApp remote = s.remote();
                     Path zip = installer.downloadDir().resolve(remote.fileName());
+                    String change = s.name() + ": " + (s.local() == null ? "nowa instalacja" : versionText(s.local()))
+                            + " → " + remote.version();
                     try {
+                        AppLog.info("Aktualizacja " + change);
                         updateMessage(prefix + "pobieranie " + remote.fileName() + "…");
                         client.download(remote, zip, (done, total) -> {
                             if (total > 0) {
@@ -524,8 +529,10 @@ public class MainController {
                         updateProgress(-1, 1);
                         updateMessage(prefix + "instalowanie " + remote.version() + "…");
                         installer.install(zip, remote, s.local());
+                        AppLog.info("Zaktualizowano " + change);
                     } catch (IOException | RuntimeException e) {
-                        errors.add(s.name() + ": " + describe(e));
+                        AppLog.error("Aktualizacja " + change + " nie powiodła się: " + Errors.describe(e), e);
+                        errors.add(s.name() + ": " + Errors.describe(e));
                     } finally {
                         Files.deleteIfExists(zip);
                     }
@@ -537,7 +544,8 @@ public class MainController {
             int ok = toUpdate.size() - errors.size();
             scanLocal("Zaktualizowano: " + ok + (errors.isEmpty() ? "" : ", błędy: " + errors.size()));
             if (!errors.isEmpty()) {
-                showError("Nie wszystkie aktualizacje się powiodły", String.join("\n\n", errors));
+                showError("Nie wszystkie aktualizacje się powiodły", String.join("\n\n", errors)
+                        + "\n\nSzczegóły techniczne są w pliku logów.");
             }
         });
     }
@@ -652,7 +660,7 @@ public class MainController {
         task.setOnFailed(e -> {
             finish.run();
             statusLabel.setText("Błąd.");
-            showError("Wystąpił błąd", describe(task.getException()));
+            showError("Wystąpił błąd", Errors.describe(task.getException()), task.getException());
         });
         Thread thread = new Thread(task, "appupdater-task");
         thread.setDaemon(true);
@@ -670,9 +678,9 @@ public class MainController {
                 AgentControl.apply(snapshot);
             } catch (IOException e) {
                 if (reportErrors) {
-                    Platform.runLater(() -> showError("Nie udało się ustawić agenta powiadomień", describe(e)));
+                    Platform.runLater(() -> showError("Nie udało się ustawić agenta powiadomień", Errors.describe(e), e));
                 } else {
-                    System.err.println("Agent powiadomień: " + e);
+                    AppLog.error("Agent powiadomień: " + Errors.describe(e), e);
                 }
             }
         }, "appupdater-agent-sync");
@@ -689,7 +697,7 @@ public class MainController {
             try {
                 config.save();
             } catch (IOException e) {
-                showError("Nie udało się zapisać ustawień", describe(e));
+                showError("Nie udało się zapisać ustawień", Errors.describe(e), e);
             }
             syncAgent(true);
         }
@@ -706,42 +714,20 @@ public class MainController {
     }
 
     private void showError(String header, String content) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, content, ButtonType.OK);
-        alert.initOwner(stage);
-        alert.setTitle("Błąd");
-        alert.setHeaderText(header);
-        alert.getDialogPane().setMinWidth(520);
-        theme().applyTo(alert);
-        alert.showAndWait();
+        showError(header, content, null);
+    }
+
+    private void showError(String header, String content, Throwable cause) {
+        ErrorDialog.show(stage, theme(), header, content, cause);
     }
 
     private static String versionText(LocalApp app) {
         return app.hasVersion() ? app.version().toString() : "nieznana wersja";
     }
 
-    /** Czytelny opis błędu dla użytkownika. */
+    /** Czytelny opis błędu dla użytkownika (zob. {@link Errors#describe}). */
     static String describe(Throwable t) {
-        if (t == null) {
-            return "Nieznany błąd";
-        }
-        if (t instanceof UnknownHostException) {
-            return "Nie znaleziono serwera " + t.getMessage() + " (sprawdź adres i czy jesteś w sieci domowej).";
-        }
-        if (t instanceof HttpConnectTimeoutException || t instanceof HttpTimeoutException) {
-            return "Przekroczono czas oczekiwania na serwer.";
-        }
-        if (t instanceof ConnectException) {
-            Throwable cause = t.getCause();
-            if (cause instanceof UnknownHostException || cause instanceof UnresolvedAddressException) {
-                return "Nie znaleziono serwera (sprawdź adres i czy jesteś w sieci domowej).";
-            }
-            return "Nie można połączyć się z serwerem (czy Raspberry Pi i nginx działają?).";
-        }
-        String message = t.getMessage();
-        if (message == null || message.isBlank()) {
-            return t.getCause() != null ? describe(t.getCause()) : t.getClass().getSimpleName();
-        }
-        return message;
+        return Errors.describe(t);
     }
 
     private record CheckResult(List<LocalApp> locals, List<RemoteApp> remote, Exception error) {

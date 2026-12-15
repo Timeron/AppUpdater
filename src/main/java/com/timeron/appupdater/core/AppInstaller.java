@@ -127,7 +127,7 @@ public final class AppInstaller {
         } catch (IOException e) {
             // przywracamy poprzednią wersję
             Files.move(backup, current);
-            throw new IOException("Nie udało się podmienić wersji (przywrócono poprzednią): " + e.getMessage(), e);
+            throw new IOException("Nie udało się podmienić wersji (przywrócono poprzednią): " + Errors.describe(e), e);
         }
     }
 

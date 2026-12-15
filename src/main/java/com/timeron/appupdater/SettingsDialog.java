@@ -1,5 +1,7 @@
 package com.timeron.appupdater;
 
+import com.timeron.appupdater.core.AppLog;
+import com.timeron.appupdater.core.Errors;
 import com.timeron.appupdater.core.AppConfig;
 import com.timeron.appupdater.core.Autostart;
 import com.timeron.appupdater.core.RemoteApp;
@@ -128,7 +130,9 @@ final class SettingsDialog extends Dialog<Boolean> {
         grid.addRow(4, new Label("Sprawdzaj co:"), intervalBox);
         grid.add(new Label("Start z Windows:"), 0, 5);
         grid.add(autostartRow, 1, 5, 2, 1);
-        grid.add(testResult, 1, 6, 2, 1);
+        grid.add(new Label("Plik logów:"), 0, 6);
+        grid.add(logRow(), 1, 6, 2, 1);
+        grid.add(testResult, 1, 7, 2, 1);
         appsDirField.setPrefColumnCount(36);
 
         getDialogPane().setContent(grid);
@@ -156,6 +160,19 @@ final class SettingsDialog extends Dialog<Boolean> {
         });
     }
 
+    /** Ścieżka do pliku logów z przyciskami do otwarcia go w Notatniku i w Eksploratorze. */
+    private static HBox logRow() {
+        Label path = new Label(AppLog.file().toString());
+        path.setTooltip(new Tooltip("Przebieg aktualizacji, instalacji i publikowania oraz szczegóły błędów"));
+        Button open = new Button("Otwórz");
+        open.setOnAction(e -> ErrorDialog.openLog());
+        Button folder = new Button("Pokaż w folderze");
+        folder.setOnAction(e -> ErrorDialog.showLogFolder());
+        HBox row = new HBox(10, path, open, folder);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
     /** Odczytuje stan autostartu w tle (reg query) i pokazuje go obok przycisku. */
     private void refreshAutostart() {
         Thread thread = new Thread(() -> {
@@ -172,7 +189,8 @@ final class SettingsDialog extends Dialog<Boolean> {
             showMessage("Przeciągnij zaznaczony AppUpdaterAgent.exe do folderu Autostart z wciśniętym Alt "
                     + "(albo prawym przyciskiem - \"Utwórz skróty tutaj\"). Aby wyłączyć, usuń ten skrót.", "message-ok");
         } catch (IOException e) {
-            showMessage(MainController.describe(e), "message-error");
+            AppLog.error("Nie udało się otworzyć folderu Autostart", e);
+            showMessage(Errors.describe(e), "message-error");
         }
     }
 
@@ -251,7 +269,7 @@ final class SettingsDialog extends Dialog<Boolean> {
         });
         task.setOnFailed(e -> {
             button.setDisable(false);
-            showMessage("Błąd: " + MainController.describe(task.getException()), "message-error");
+            showMessage("Błąd: " + Errors.describe(task.getException()), "message-error");
         });
         Thread thread = new Thread(task, "appupdater-test-connection");
         thread.setDaemon(true);

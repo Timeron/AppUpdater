@@ -30,6 +30,16 @@ Kliknij **Sprawdź aktualizacje**. Status każdej aplikacji pokazuje kolorowa pl
 > Przed aktualizacją zamknij aktualizowaną aplikację. Twoje dane (wskazane przez autora aplikacji)
 > zostają zachowane, a poprzednia wersja trafia do kopii zapasowej.
 
+## Gdy coś się nie uda
+
+Okno błędu opisuje przyczynę, np. że aplikacja jest uruchomiona albo plik jest zablokowany.
+Przycisk **Pokaż log** otwiera plik logów w Notatniku. W logu jest przebieg aktualizacji, instalacji
+i publikowania oraz szczegóły techniczne błędów. W oknie **Instalacja** przyczynę błędu widać też
+w szczegółach zaznaczonej aplikacji.
+
+Plik logów to `%APPDATA%\AppUpdater\appupdater.log`. Otworzysz go też w **Ustawieniach** (wiersz „Plik logów”).
+Przydaje się, gdy zgłaszasz problem.
+
 ## Instrukcje aplikacji
 
 Jeśli aplikacja ma instrukcję, zaznacz ją i kliknij **Instrukcja** albo kliknij dwukrotnie jej wiersz.

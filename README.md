@@ -33,6 +33,11 @@ i na żądanie podmienia programy na nowsze.
   sprawdza serwer przy uruchomieniu i potem co ustawiony czas (domyślnie raz na dobę), i pokazuje powiadomienie
   o nowych wersjach. Kliknięcie powiadomienia
   otwiera AppUpdatera z zaznaczoną aplikacją do aktualizacji. Włączany w Ustawieniach.
+- **Plik logów:** `%APPDATA%\AppUpdater\appupdater.log` zapisuje aktualizacje, instalacje, przywrócenia,
+  publikowanie, samoaktualizację i błędy z pełnym stosem wywołań. Okno i agent piszą do tego samego pliku
+  (znaczniki `[okno]`, `[agent]`, `[samoaktualizacja]`). Po 1 MB plik przechodzi do `appupdater.log.1`.
+  Okna błędów mają przycisk „Pokaż log”, a Ustawienia wiersz „Plik logów”. Komunikaty błędów plikowych
+  (brak dostępu, plik zajęty, uszkodzony ZIP) są opisane po polsku zamiast samej ścieżki.
 - **Motyw ciemny (domyślny) lub jasny:** wybór w oknie Ustawień. Na Windows 10/11 ciemny jest też pasek tytułu okna.
 
 ## Architektura
@@ -167,7 +172,7 @@ Działający program nie może podmienić własnych plików, więc:
 1. AppUpdater pobiera i weryfikuje paczkę, a potem rozpakowuje ją obok swojego folderu (`.appupdater\staging`).
 2. Uruchamia skrypt `selfupdate.ps1` i się zamyka.
 3. Skrypt czeka na zamknięcie programu, przenosi stary folder do `.appupdater\backup`, wstawia nowy i uruchamia nową wersję.
-   W razie błędu przywraca starą wersję i pokazuje komunikat. Przebieg zapisuje w `.appupdater\selfupdate.log`.
+   W razie błędu przywraca starą wersję i pokazuje komunikat. Przebieg zapisuje we wspólnym pliku logów `%APPDATA%\AppUpdater\appupdater.log`.
 
 Skrypt jest uruchamiany przez WMI (`Win32_Process.Create`). Launcher z `jpackage` trzyma aplikację w obiekcie
 zadania (job object), który zabija procesy potomne przy zamknięciu programu, więc zwykły proces potomny zginąłby razem z nim.

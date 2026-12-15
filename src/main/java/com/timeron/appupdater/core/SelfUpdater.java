@@ -107,7 +107,9 @@ public final class SelfUpdater {
                 "-BackupDir", quote(backup),
                 "-NewExe", quote(appDir.resolve(prepared.exeName())),
                 "-OldExe", quote(exe),
-                "-LogFile", quote(workDir.resolve("selfupdate.log")));
+                "-LogFile", quote(AppLog.file()));
+        Files.createDirectories(AppLog.file().getParent());
+        AppLog.info("Samoaktualizacja: uruchamiam skrypt podmiany (" + appDir + ")");
         startDetached(commandLine, workDir, true);
     }
 

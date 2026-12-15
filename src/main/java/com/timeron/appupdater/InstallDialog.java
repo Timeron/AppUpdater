@@ -2,6 +2,8 @@ package com.timeron.appupdater;
 
 import com.timeron.appupdater.core.AppConfig;
 import com.timeron.appupdater.core.AppInstaller;
+import com.timeron.appupdater.core.AppLog;
+import com.timeron.appupdater.core.Errors;
 import com.timeron.appupdater.core.InstallList;
 import com.timeron.appupdater.core.LocalAppScanner;
 import com.timeron.appupdater.core.ProgressListener;
@@ -329,6 +331,13 @@ final class InstallDialog extends Dialog<Boolean> {
         }
         RemoteApp r = row.chosen.get();
         StringBuilder sb = new StringBuilder();
+        Progress progress = row.progress.get();
+        if (row.state.get() == RowState.FAILED && progress != null && progress.text() != null
+                && !progress.text().isBlank()) {
+            sb.append("Instalacja nie powiodła się:\n").append(progress.text())
+                    .append("\n(szczegóły: przycisk \"Pokaż log\" w oknie błędu albo ").append(AppLog.file())
+                    .append(")\n\n");
+        }
         sb.append(r.name()).append(' ').append(versionLabel(r).trim()).append('\n');
         sb.append("  Plik:     ").append(r.file());
         if (r.size() > 0) {
@@ -387,7 +396,9 @@ final class InstallDialog extends Dialog<Boolean> {
                         // postęp całości: pobieranie to 70% pracy przy jednej aplikacji, rozpakowywanie 30%
                         Consumer<Double> overall = fraction -> updateProgress(index + fraction, toInstall.size());
                         Path zip = installer.downloadDir().resolve(remote.fileName());
+                        String what = row.name() + " " + remote.version();
                         try {
+                            AppLog.info("Instalacja " + what + " do " + row.candidate.target());
                             setState(row, RowState.DOWNLOADING, new Progress(-1.0, "łączenie…"));
                             updateMessage(prefix + ": pobieranie…");
                             client.download(remote, zip, reporter(row, fraction -> overall.accept(fraction * 0.7)));
@@ -395,12 +406,14 @@ final class InstallDialog extends Dialog<Boolean> {
                             updateMessage(prefix + ": rozpakowywanie…");
                             Path folder = installer.install(zip, remote, null,
                                     reporter(row, fraction -> overall.accept(0.7 + fraction * 0.3)));
+                            AppLog.info("Zainstalowano " + what + " w " + folder);
                             setState(row, RowState.DONE, new Progress(null, "folder " + folder.getFileName()));
                             Platform.runLater(() -> installed++);
                         } catch (IOException | RuntimeException e) {
-                            String message = MainController.describe(e);
+                            String message = Errors.describe(e);
+                            AppLog.error("Instalacja " + what + " nie powiodła się: " + message, e);
                             setState(row, RowState.FAILED, new Progress(null, message));
-                            errors.add(row.name() + " " + remote.version() + ": " + message);
+                            errors.add(what + ": " + message);
                         } finally {
                             Files.deleteIfExists(zip);
                         }
@@ -413,8 +426,10 @@ final class InstallDialog extends Dialog<Boolean> {
         runTask(task, errors -> {
             int ok = toInstall.size() - errors.size();
             statusLabel.setText("Zainstalowano: " + ok + (errors.isEmpty() ? "" : ", błędy: " + errors.size()));
+            showDetails(table.getSelectionModel().getSelectedItem());
             if (!errors.isEmpty()) {
-                showError("Nie wszystkie aplikacje zostały zainstalowane", String.join("\n\n", errors));
+                showError("Nie wszystkie aplikacje zostały zainstalowane", String.join("\n\n", errors)
+                        + "\n\nSzczegóły techniczne są w pliku logów.");
             }
         }, () -> toInstall.stream().filter(r -> r.state.get() != RowState.DONE && r.state.get() != RowState.FAILED)
                 .forEach(r -> setState(r, RowState.FAILED, Progress.NONE)));
@@ -489,7 +504,7 @@ final class InstallDialog extends Dialog<Boolean> {
             finish.run();
             onFailure.run();
             statusLabel.setText("Błąd.");
-            showError("Wystąpił błąd", MainController.describe(task.getException()));
+            showError("Wystąpił błąd", Errors.describe(task.getException()), task.getException());
         });
         Thread thread = new Thread(task, "appupdater-install");
         thread.setDaemon(true);
@@ -497,12 +512,10 @@ final class InstallDialog extends Dialog<Boolean> {
     }
 
     private void showError(String header, String content) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, content, ButtonType.OK);
-        alert.initOwner(getDialogPane().getScene().getWindow());
-        alert.setTitle("Błąd");
-        alert.setHeaderText(header);
-        alert.getDialogPane().setMinWidth(520);
-        theme.applyTo(alert);
-        alert.showAndWait();
+        showError(header, content, null);
+    }
+
+    private void showError(String header, String content, Throwable cause) {
+        ErrorDialog.show(getDialogPane().getScene().getWindow(), theme, header, content, cause);
     }
 }

@@ -1,5 +1,7 @@
 package com.timeron.appupdater;
 
+import com.timeron.appupdater.core.AppLog;
+import com.timeron.appupdater.core.Errors;
 import com.timeron.appupdater.core.AppConfig;
 import com.timeron.appupdater.core.PackageIcon;
 import com.timeron.appupdater.core.PublishKey;
@@ -256,7 +258,7 @@ final class PublishDialog extends Dialog<Void> {
             command = PublishKey.piCommand(publicKey);
             fingerprint = PublishKey.fingerprint(publicKey);
         } catch (IOException | IllegalArgumentException e) {
-            showError("Nie udało się odczytać klucza publicznego", MainController.describe(e));
+            showError("Nie udało się odczytać klucza publicznego", Errors.describe(e), e);
             return;
         }
         ClipboardContent content = new ClipboardContent();
@@ -386,7 +388,8 @@ final class PublishDialog extends Dialog<Void> {
         try {
             config.save();
         } catch (IOException e) {
-            log("Nie udało się zapisać ustawień: " + e.getMessage());
+            log("Nie udało się zapisać ustawień: " + Errors.describe(e));
+            AppLog.error("Publikowanie: nie udało się zapisać ustawień", e);
         }
         return null;
     }
@@ -526,11 +529,14 @@ final class PublishDialog extends Dialog<Void> {
                     updateProgress(index - 1, toUpload.size());
                     try {
                         publisher.upload(item);
+                        AppLog.info("Opublikowano " + label + " → " + SftpPublisher.REMOTE_ROOT + "/"
+                                + PublishPlan.remoteName(item, false));
                         String line = "Wysłano " + label + " → " + SftpPublisher.REMOTE_ROOT + "/"
                                 + PublishPlan.remoteName(item, false);
                         javafx.application.Platform.runLater(() -> log(line));
                     } catch (IOException | RuntimeException e) {
-                        errors.add(label + ": " + MainController.describe(e));
+                        AppLog.error("Publikowanie " + label + " nie powiodło się: " + Errors.describe(e), e);
+                        errors.add(label + ": " + Errors.describe(e));
                     }
                 }
                 updateProgress(toUpload.size(), toUpload.size());
@@ -605,9 +611,9 @@ final class PublishDialog extends Dialog<Void> {
         task.setOnFailed(e -> {
             finish.run();
             statusLabel.setText("Błąd.");
-            String message = MainController.describe(task.getException());
+            String message = Errors.describe(task.getException());
             log("BŁĄD " + message);
-            showError("Wystąpił błąd", message);
+            showError("Wystąpił błąd", message, task.getException());
         });
         Thread thread = new Thread(task, "appupdater-publish");
         thread.setDaemon(true);
@@ -615,13 +621,11 @@ final class PublishDialog extends Dialog<Void> {
     }
 
     private void showError(String header, String content) {
-        Alert alert = new Alert(Alert.AlertType.ERROR, content, ButtonType.OK);
-        alert.initOwner(getDialogPane().getScene().getWindow());
-        alert.setTitle("Błąd");
-        alert.setHeaderText(header);
-        alert.getDialogPane().setMinWidth(520);
-        theme.applyTo(alert);
-        alert.showAndWait();
+        showError(header, content, null);
+    }
+
+    private void showError(String header, String content, Throwable cause) {
+        ErrorDialog.show(getDialogPane().getScene().getWindow(), theme, header, content, cause);
     }
 
     private record CheckResult(List<PublishPlan.Item> items, List<String> warnings) {

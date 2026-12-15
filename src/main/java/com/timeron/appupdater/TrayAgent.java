@@ -3,6 +3,8 @@ package com.timeron.appupdater;
 import com.timeron.appupdater.core.AgentLock;
 import com.timeron.appupdater.core.AppConfig;
 import com.timeron.appupdater.core.AppInfo;
+import com.timeron.appupdater.core.AppLog;
+import com.timeron.appupdater.core.Errors;
 import com.timeron.appupdater.core.LocalApp;
 import com.timeron.appupdater.core.LocalAppScanner;
 import com.timeron.appupdater.core.RemoteApp;
@@ -83,6 +85,8 @@ final class TrayAgent {
     /** Aplikacja do zaznaczenia po kliknięciu powiadomienia. */
     private volatile String selectOnOpen;
     private long lastOpenMillis;
+    /** Czy nieudane sprawdzenie jest już w logu (żeby nie zapisywać każdego ponowienia). */
+    private boolean failureLogged;
 
     private TrayAgent() {
     }
@@ -90,7 +94,7 @@ final class TrayAgent {
     /** Uruchamia agenta i czeka, aż się zakończy. */
     static void run() {
         if (!SystemTray.isSupported()) {
-            System.err.println("Zasobnik systemowy jest niedostępny - agent nie może działać.");
+            AppLog.warn("Zasobnik systemowy jest niedostępny - agent nie może działać.");
             return;
         }
         try (AgentLock lock = AgentLock.tryAcquire()) {
@@ -99,7 +103,7 @@ final class TrayAgent {
             }
             new TrayAgent().runUntilStopped();
         } catch (IOException e) {
-            System.err.println("Agent: " + e);
+            AppLog.error("Agent: " + Errors.describe(e), e);
         }
     }
 
@@ -109,7 +113,7 @@ final class TrayAgent {
         try {
             EventQueue.invokeAndWait(this::createTrayIcon);
         } catch (Exception e) {
-            System.err.println("Agent: nie udało się dodać ikony do zasobnika: " + e);
+            AppLog.error("Agent: nie udało się dodać ikony do zasobnika", e);
             return;
         }
         scheduler.scheduleWithFixedDelay(this::watchConfig, CONFIG_POLL_SECONDS, CONFIG_POLL_SECONDS, TimeUnit.SECONDS);
@@ -245,10 +249,19 @@ final class TrayAgent {
             return false;
         } catch (IOException | RuntimeException e) {
             setTooltip("serwer niedostępny (" + time + "), ponowię za " + RETRY_MINUTES + " min");
+            if (!failureLogged || manual) {
+                // ponowienia co kilka minut bez sieci zapisujemy tylko raz
+                AppLog.warn("Sprawdzanie aktualizacji nie powiodło się: " + Errors.describe(e));
+                failureLogged = true;
+            }
             if (manual) {
-                notify("Nie udało się sprawdzić aktualizacji", MainController.describe(e), TrayIcon.MessageType.ERROR);
+                notify("Nie udało się sprawdzić aktualizacji", Errors.describe(e), TrayIcon.MessageType.ERROR);
             }
             return false;
+        }
+        if (failureLogged) {
+            AppLog.info("Serwer znów dostępny");
+            failureLogged = false;
         }
 
         selectOnOpen = updates.isEmpty() ? null : updates.get(0).name();
@@ -259,6 +272,7 @@ final class TrayAgent {
         List<UpdateCheck.Update> fresh = updates.stream().filter(u -> !notified.contains(u.key())).toList();
         fresh.forEach(u -> notified.add(u.key()));
         if (!fresh.isEmpty()) {
+            AppLog.info("Nowe wersje: " + fresh.stream().map(Object::toString).collect(Collectors.joining(", ")));
             selectOnOpen = fresh.get(0).name();
             notify(fresh.size() == 1 ? "Nowa wersja: " + fresh.get(0).name() : "Nowe wersje aplikacji: " + fresh.size(),
                     describe(fresh) + "\nKliknij, aby otworzyć AppUpdater.", TrayIcon.MessageType.INFO);
@@ -317,7 +331,8 @@ final class TrayAgent {
             try {
                 AgentControl.openMainWindow(exe, selectApp);
             } catch (IOException e) {
-                notify("Nie udało się otworzyć AppUpdatera", MainController.describe(e), TrayIcon.MessageType.ERROR);
+                AppLog.error("Agent: nie udało się otworzyć AppUpdatera", e);
+                notify("Nie udało się otworzyć AppUpdatera", Errors.describe(e), TrayIcon.MessageType.ERROR);
             }
         });
     }

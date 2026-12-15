@@ -18,9 +18,14 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-function Write-Log([string] $Message) {
-    $line = '{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $Message
-    Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8
+# Ten sam format co AppLog w programie - wpisy trafiają do wspólnego appupdater.log.
+function Write-Log([string] $Message, [string] $Level = 'INFO ') {
+    $line = '{0:yyyy-MM-dd HH:mm:ss} {1} [samoaktualizacja] {2}' -f (Get-Date), $Level, $Message
+    try {
+        Add-Content -LiteralPath $LogFile -Value $line -Encoding UTF8
+    } catch {
+        # log zajęty przez inny proces - aktualizacja ważniejsza niż wpis
+    }
 }
 
 # Pliki mogą być zwalniane przez system chwilę po zamknięciu procesu - ponawiamy.
@@ -70,7 +75,7 @@ try {
         Write-Log "Przenoszę $NewDir -> $AppDir"
         Invoke-WithRetry { Move-Item -LiteralPath $NewDir -Destination $AppDir } 'Przeniesienie nowej wersji'
     } catch {
-        Write-Log "Błąd - przywracam poprzednią wersję: $($_.Exception.Message)"
+        Write-Log "Przywracam poprzednią wersję po błędzie: $($_.Exception.Message)" 'BŁĄD '
         Move-Item -LiteralPath $BackupDir -Destination $AppDir
         throw
     }
@@ -81,7 +86,7 @@ try {
     Write-Log 'Aktualizacja zakończona.'
 } catch {
     $message = $_.Exception.Message
-    Write-Log "BŁĄD: $message"
+    Write-Log $message 'BŁĄD '
     try {
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show(
