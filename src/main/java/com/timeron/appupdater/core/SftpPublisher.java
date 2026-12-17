@@ -87,9 +87,48 @@ public final class SftpPublisher {
         run(commands);
     }
 
-    private static void addPut(List<String> commands, Path local, String remote) {
+    /** Brak katalogu {@link Archives#REMOTE_ROOT} na serwerze - trzeba go raz utworzyć na Pi. */
+    public static final class MissingArchiveDirException extends IOException {
+        public MissingArchiveDirException() {
+            super("Na serwerze nie ma katalogu " + Archives.REMOTE_ROOT
+                    + ". Utwórz go na Raspberry Pi (przycisk \"Kopiuj polecenie dla Pi\" w oknie Archiwa).");
+        }
+    }
+
+    /** Archiwa na serwerze (listing {@code ls -l} względem {@link Archives#REMOTE_ROOT}). */
+    public List<String> listArchives() throws IOException {
+        Output result = execute(List.of("cd " + quote(Archives.REMOTE_ROOT), "-ls -l */*.zip"));
+        if (result.exit() != 0) {
+            if (result.lines().stream().anyMatch(l -> l.toLowerCase(Locale.ROOT).contains("no such file"))
+                    && result.lines().stream().noneMatch(l -> l.startsWith("sftp> -ls"))) {
+                throw new MissingArchiveDirException();
+            }
+            throw new IOException(describeError(result.lines()));
+        }
+        return result.lines().stream().filter(l -> !l.startsWith("sftp>")).toList();
+    }
+
+    /** Wysyła archiwum do {@code /archiwa/<katalog aplikacji>/}; plik o tej samej nazwie jest nadpisywany. */
+    public void uploadArchive(Archives.Item item) throws IOException {
+        List<String> commands = new ArrayList<>();
+        commands.add("cd " + quote(Archives.REMOTE_ROOT));
+        commands.add("-mkdir " + quote(item.remoteFolder()));
+        commands.add("-rm " + quote(tempName(item.remotePath())));
+        commands.add("put -p " + quote(item.archive().file().toAbsolutePath().toString()) + " "
+                + quote(tempName(item.remotePath())));
+        // rename nie nadpisuje istniejącego pliku
+        commands.add("-rm " + quote(item.remotePath()));
+        commands.add("rename " + quote(tempName(item.remotePath())) + " " + quote(item.remotePath()));
+        run(commands);
+    }
+
+    private static String tempName(String remote) {
         int slash = remote.lastIndexOf('/');
-        String temp = remote.substring(0, slash + 1) + "." + remote.substring(slash + 1) + ".part";
+        return remote.substring(0, slash + 1) + "." + remote.substring(slash + 1) + ".part";
+    }
+
+    private static void addPut(List<String> commands, Path local, String remote) {
+        String temp = tempName(remote);
         commands.add("-rm " + quote(temp));
         commands.add("put " + quote(local.toAbsolutePath().toString()) + " " + quote(temp));
         commands.add("rename " + quote(temp) + " " + quote(remote));
@@ -101,6 +140,17 @@ public final class SftpPublisher {
     }
 
     private List<String> run(List<String> commands) throws IOException {
+        Output result = execute(commands);
+        if (result.exit() != 0) {
+            throw new IOException(describeError(result.lines()));
+        }
+        return result.lines().stream().filter(l -> !l.startsWith("sftp>")).toList();
+    }
+
+    private record Output(int exit, List<String> lines) {
+    }
+
+    private Output execute(List<String> commands) throws IOException {
         if (!Files.isRegularFile(key)) {
             throw new IOException("Brak klucza SSH " + key + ". Wygeneruj go w oknie Publikowanie.");
         }
@@ -127,11 +177,7 @@ public final class SftpPublisher {
                 Thread.currentThread().interrupt();
                 throw new IOException("Przerwano połączenie SFTP", e);
             }
-            List<String> lines = Files.readAllLines(output, Charset.defaultCharset());
-            if (exit != 0) {
-                throw new IOException(describeError(lines));
-            }
-            return lines.stream().filter(l -> !l.startsWith("sftp>")).toList();
+            return new Output(exit, Files.readAllLines(output, Charset.defaultCharset()));
         } finally {
             Files.deleteIfExists(batch);
             Files.deleteIfExists(output);
@@ -142,7 +188,8 @@ public final class SftpPublisher {
     static String describeError(List<String> lines) {
         String all = String.join("\n", lines);
         String lower = all.toLowerCase(Locale.ROOT);
-        if (lower.contains("permission denied")) {
+        // "Permission denied (publickey,...)" - odrzucony klucz; "remote ...: Permission denied" - brak praw do pliku
+        if (lower.contains("permission denied (")) {
             return KEY_REJECTED + " Dodaj klucz publiczny na Raspberry Pi "
                     + "(przycisk \"Kopiuj polecenie dla Pi\" w oknie Publikowanie).";
         }

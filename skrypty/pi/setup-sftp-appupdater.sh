@@ -31,6 +31,7 @@
 #  ------------------------
 #     /          = /srv/appupdater        (tylko odczyt)
 #     /files/... = /srv/appupdater/files  (odczyt i zapis, z podkatalogami)
+#     /archiwa/..= /srv/appupdater/archiwa (archiwa danych, poza HTTP)
 #     reszta systemu plików jest niewidoczna
 #
 #  WYMAGANIA
@@ -77,6 +78,7 @@ set -euo pipefail
 SFTP_USER="appupdaterftp"           # login konta SFTP
 CHROOT_DIR="/srv/appupdater"        # katalog chroot (widziany jako "/")
 DATA_DIR="${CHROOT_DIR}/files"      # katalog z danymi (widziany jako "/files")
+ARCHIVE_DIR="${CHROOT_DIR}/archiwa" # archiwa danych aplikacji (widziany jako "/archiwa", poza HTTP)
 ADMIN_USER="timeron"                # konto administratora Pi
 SHARED_GROUP_ACCESS="yes"           # yes = timeron też może zapisywać w /files
 SSHD_CONFIG="/etc/ssh/sshd_config"
@@ -105,6 +107,8 @@ chmod 755 "${CHROOT_DIR}"
 # katalog z danymi: należy do użytkownika SFTP
 chown "${SFTP_USER}:${SFTP_USER}" "${DATA_DIR}"
 chmod 755 "${DATA_DIR}"
+# archiwa danych (okno "Archiwa"): tylko konto SFTP i jego grupa
+install -d -m 2770 -o "${SFTP_USER}" -g "${SFTP_USER}" "${ARCHIVE_DIR}"
 
 if [[ "${SHARED_GROUP_ACCESS}" == "yes" ]]; then
     echo "==> 3/4 Wspólna grupa: ${ADMIN_USER} -> grupa ${SFTP_USER}"

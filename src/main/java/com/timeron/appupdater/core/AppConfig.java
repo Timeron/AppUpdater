@@ -31,6 +31,8 @@ public final class AppConfig {
     private Path publishDir;
     private String publishHost = DEFAULT_PUBLISH_HOST;
     private String publishUser = DEFAULT_PUBLISH_USER;
+    /** Folder z archiwami danych aplikacji (okno "Archiwa"). */
+    private Path archiveDir;
 
     public static final String DEFAULT_THEME = "dark";
     /** Domyślnie raz na dobę. */
@@ -67,6 +69,10 @@ public final class AppConfig {
                 }
                 config.publishHost = props.getProperty("publishHost", DEFAULT_PUBLISH_HOST).trim();
                 config.publishUser = props.getProperty("publishUser", DEFAULT_PUBLISH_USER).trim();
+                String archive = props.getProperty("archiveDir");
+                if (archive != null && !archive.isBlank()) {
+                    config.archiveDir = Paths.get(archive.trim());
+                }
             } catch (IOException | RuntimeException e) {
                 System.err.println("Nie udało się wczytać ustawień " + file + ": " + e);
             }
@@ -90,6 +96,9 @@ public final class AppConfig {
         }
         props.setProperty("publishHost", publishHost == null ? "" : publishHost);
         props.setProperty("publishUser", publishUser == null ? "" : publishUser);
+        if (archiveDir != null) {
+            props.setProperty("archiveDir", archiveDir.toString());
+        }
         try (Writer writer = Files.newBufferedWriter(file, StandardCharsets.UTF_8)) {
             props.store(writer, "AppUpdater");
         }
@@ -169,5 +178,13 @@ public final class AppConfig {
 
     public void setPublishUser(String publishUser) {
         this.publishUser = publishUser;
+    }
+
+    public Path getArchiveDir() {
+        return archiveDir;
+    }
+
+    public void setArchiveDir(Path archiveDir) {
+        this.archiveDir = archiveDir;
     }
 }

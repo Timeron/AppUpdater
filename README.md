@@ -29,6 +29,8 @@ i na żądanie podmienia programy na nowsze.
   `%APPDATA%\AppUpdater\config.properties`.
 - **Publikowanie (komputer deweloperski):** okno „Publikowanie” porównuje paczki `Nazwa-1.2.3.zip` z wybranego
   folderu z plikami na serwerze i wysyła przez SFTP te, których tam jeszcze nie ma, do właściwego katalogu.
+- **Archiwa danych:** okno „Archiwa” wysyła zipy z danymi aplikacji (np. kopie baz danych) z wybranego folderu
+  do `/archiwa/<Nazwa>/` na Pi – poza serwerem HTTP. Domyślnie zaznacza najnowsze archiwum każdej aplikacji.
 - **Agent powiadomień (opcjonalny):** ikona w zasobniku systemowym (start razem z Windows przez skrót w Autostarcie),
   sprawdza serwer przy uruchomieniu i potem co ustawiony czas (domyślnie raz na dobę), i pokazuje powiadomienie
   o nowych wersjach. Kliknięcie powiadomienia
@@ -106,6 +108,27 @@ SSH bez hasła; hasło konta SFTP nie jest nigdzie zapisywane.
 - opcjonalnie `<Nazwa>-<wersja>.txt` z opisem zmian (UTF-8).
 
 Po 1–2 minutach nowa wersja pojawi się w `index.json`, a AppUpdater zobaczy ją po kliknięciu „Sprawdź aktualizacje”.
+
+### 4. Archiwa danych aplikacji
+
+Okno **Archiwa** przechowuje na Pi kopie danych aplikacji (bazy danych itp.) spakowane do ZIP. Aplikacja nie musi
+być zarządzana przez AppUpdater.
+
+- **Nazwa aplikacji** to początek nazwy pliku, do pierwszej cyfry po `-`, `_`, spacji lub kropce:
+  `FilmKraker-2026-12-17.zip` i `FilmKraker_20261217.zip` → `FilmKraker`, `Safe.zip` → `Safe`.
+- **Najnowsze archiwum** aplikacji to to o najpóźniejszej dacie utworzenia pliku (przy remisie – o „największej”
+  nazwie). Jest oznaczone ★ i zaznaczone do wysłania, jeśli nie ma go na serwerze; starsze można dołączyć
+  przyciskiem „Zaznacz starsze”.
+- Pliki trafiają do `/archiwa/<Nazwa>/<plik>.zip` (na Pi: `/srv/appupdater/archiwa`). Katalog nie jest
+  udostępniany przez nginx, więc archiwów nie da się pobrać przez przeglądarkę. Plik o tej samej nazwie, ale innym
+  rozmiarze, jest oznaczony „Inny plik na serwerze” – wysłanie go nadpisze (po potwierdzeniu).
+- Serwer, użytkownik i klucz SSH są te same co w oknie „Publikowanie”.
+- **Jednorazowo** trzeba utworzyć katalog na Pi. Przycisk „Kopiuj polecenie dla Pi” (okno pokazuje je też samo,
+  gdy katalogu brakuje) kopiuje do schowka:
+  ```bash
+  sudo install -d -m 2770 -o appupdaterftp -g appupdaterftp /srv/appupdater/archiwa
+  ```
+  Wklej je w sesji `ssh timeron@timeron-pi.local`. Nowe instalacje Pi tworzą ten katalog w `setup-sftp-appupdater.sh`.
 
 ## Wymagania dla aktualizowanych aplikacji
 

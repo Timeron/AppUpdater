@@ -64,6 +64,18 @@ Ręcznie:
 Starsze zipy warto zostawić – w oknie „Instalacja” można zainstalować wybraną starszą wersję. Jeśli najnowszy okaże się uszkodzony, `index.json` wskaże poprzednią poprawną wersję.
 Żeby wycofać wersję, usuń jej zip z serwera.
 
+## Archiwa danych (`/srv/appupdater/archiwa`)
+
+Okno „Archiwa” w AppUpdaterze wysyła zipy z danymi aplikacji do `/archiwa/<Nazwa>/` (dla konta SFTP; na Pi
+`/srv/appupdater/archiwa`). Katalog leży poza `/files`, więc nginx go nie udostępnia. Tworzy go
+`setup-sftp-appupdater.sh`; na już skonfigurowanym Pi wystarczy raz:
+
+```bash
+sudo install -d -m 2770 -o appupdaterftp -g appupdaterftp /srv/appupdater/archiwa
+```
+
+`2770`: zapis dla konta SFTP i grupy `appupdaterftp` (także `timeron`), inni użytkownicy Pi nie mają dostępu.
+
 ## Klucz SSH do publikowania z AppUpdatera
 
 AppUpdater generuje na każdym komputerze deweloperskim osobny klucz (`%APPDATA%\AppUpdater\publish_ed25519`)

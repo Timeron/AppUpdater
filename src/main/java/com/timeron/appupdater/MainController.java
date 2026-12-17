@@ -56,6 +56,7 @@ public class MainController {
     @FXML private Button restoreButton;
     @FXML private Button settingsButton;
     @FXML private Button publishButton;
+    @FXML private Button archivesButton;
     @FXML private Button themeButton;
     @FXML private Button manualButton;
     @FXML private TableView<AppStatus> table;
@@ -124,6 +125,7 @@ public class MainController {
         checkButton.disableProperty().bind(busy);
         settingsButton.disableProperty().bind(busy);
         publishButton.disableProperty().bind(busy);
+        archivesButton.disableProperty().bind(busy);
         installButton.disableProperty().bind(busy);
         installButton.setTooltip(new Tooltip("Pobierz i zainstaluj aplikacje z serwera, których nie ma jeszcze w folderze"));
         updateSelectedButton.disableProperty().bind(busy.or(Bindings.createBooleanBinding(() -> {
@@ -386,6 +388,14 @@ public class MainController {
     @FXML
     private void onPublish() {
         PublishDialog dialog = new PublishDialog(stage, config, theme());
+        theme().applyTo(dialog);
+        dialog.showAndWait();
+    }
+
+    /** Wysyłanie archiwów danych aplikacji (kopii baz danych itp.) na serwer. */
+    @FXML
+    private void onArchives() {
+        ArchiveDialog dialog = new ArchiveDialog(stage, config, theme());
         theme().applyTo(dialog);
         dialog.showAndWait();
     }

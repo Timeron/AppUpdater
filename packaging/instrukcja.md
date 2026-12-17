@@ -40,6 +40,13 @@ w szczegółach zaznaczonej aplikacji.
 Plik logów to `%APPDATA%\AppUpdater\appupdater.log`. Otworzysz go też w **Ustawieniach** (wiersz „Plik logów”).
 Przydaje się, gdy zgłaszasz problem.
 
+## Archiwa danych
+
+Okno **Archiwa** wysyła na Raspberry Pi zipy z danymi aplikacji, np. kopie baz danych. Wskaż folder z archiwami
+i kliknij **Sprawdź**. Najnowsze archiwum każdej aplikacji (★, według daty utworzenia pliku) jest zaznaczone,
+jeśli nie ma go jeszcze na serwerze. Nazwę aplikacji bierze się z początku nazwy pliku, np. `FilmKraker-2026-12-17.zip`.
+Kliknij **Wyślij zaznaczone**. Za pierwszym razem trzeba raz utworzyć katalog na Pi – okno samo poda polecenie.
+
 ## Instrukcje aplikacji
 
 Jeśli aplikacja ma instrukcję, zaznacz ją i kliknij **Instrukcja** albo kliknij dwukrotnie jej wiersz.

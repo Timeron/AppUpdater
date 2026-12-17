@@ -30,6 +30,7 @@
                 <Pane HBox.hgrow="ALWAYS"/>
                 <Button fx:id="themeButton" onAction="#onToggleTheme" styleClass="icon-button"/>
                 <Button fx:id="publishButton" text="Publikowanie" onAction="#onPublish"/>
+                <Button fx:id="archivesButton" text="Archiwa" onAction="#onArchives"/>
                 <Button fx:id="settingsButton" text="Ustawienia" onAction="#onSettings"/>
                 <Button text="O programie" onAction="#onAbout"/>
             </ToolBar>
