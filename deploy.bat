@@ -73,6 +73,18 @@ if not exist "%ICON%" (
     goto :fail
 )
 
+rem --- 1. testy JUnit - przed zmiana wersji, zeby nieudany test jej nie zmienial
+echo.
+echo [1/6] Testy JUnit (Maven)...
+call "%~dp0mvnw.cmd" -B -q clean test
+if errorlevel 1 (
+    echo.
+    echo [BLAD] Testy nie przeszly - szczegoly powyzej i w target\surefire-reports.
+    echo        Wersja w pom.xml nie zostala zmieniona.
+    goto :fail
+)
+echo        Testy przeszly.
+
 rem --- wersja ---------------------------------------------------------------
 if "%BUMP%"=="" goto :read_version
 echo Zmiana wersji w pom.xml: %BUMP%
@@ -96,22 +108,22 @@ rem nazwa paczki zawiera wersje (wymog serwera), nazwa .exe - nie (stale skroty)
 set "PACKAGE_NAME=%APP_NAME%-%VERSION%"
 echo === Buduje %APP_NAME% %VERSION% ===
 
-rem --- 1. kompilacja, testy, zaleznosci -------------------------------------
+rem --- 2. kompilacja i zaleznosci (testy juz przeszly w kroku 1) ---------------
 echo.
-echo [1/5] Kompilacja i testy (Maven)...
-call "%~dp0mvnw.cmd" -B -q clean package dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
+echo [2/6] Kompilacja (Maven)...
+call "%~dp0mvnw.cmd" -B -q clean package -DskipTests dependency:copy-dependencies -DincludeScope=runtime -DoutputDirectory=target/libs
 if errorlevel 1 (
     echo [BLAD] Budowanie Maven nie powiodlo sie.
     goto :fail
 )
 
-rem --- 2. jpackage: .exe + wbudowana Java + ikona ---------------------------
+rem --- 3. jpackage: .exe + wbudowana Java + ikona ---------------------------
 rem Opcje Javy okna (pomiar w 1.0.15: pamiec prywatna 196 -> 121 MB, 53 -> 36 watkow, CPU startu o polowe):
 rem   SerialGC + -Xms16m -Xmx256m + Min/MaxHeapFreeRatio - mala sterta oddawana systemowi,
 rem   TieredStopAtLevel=1 - tylko kompilator C1, -Xss512k - mniejsze stosy watkow.
 rem Agent ma wlasne, jeszcze oszczedniejsze opcje w packaging\AppUpdaterAgent.properties.
 echo.
-echo [2/5] Tworzenie aplikacji .exe (jpackage)...
+echo [3/6] Tworzenie aplikacji .exe (jpackage)...
 "%JPACKAGE%" --type app-image ^
     --name "%APP_NAME%" ^
     --app-version "%VERSION%" ^
@@ -129,9 +141,9 @@ if errorlevel 1 (
     goto :fail
 )
 
-rem --- 3. folder wydania + appupdater.properties ----------------------------
+rem --- 4. folder wydania + appupdater.properties ----------------------------
 echo.
-echo [3/5] Przygotowanie folderu %RELEASE_DIR%\%APP_NAME% ...
+echo [4/6] Przygotowanie folderu %RELEASE_DIR%\%APP_NAME% ...
 if exist "%RELEASE_DIR%" rmdir /s /q "%RELEASE_DIR%"
 mkdir "%RELEASE_DIR%"
 move "target\jpackage\%APP_NAME%" "%RELEASE_DIR%\%APP_NAME%" >nul
@@ -160,18 +172,18 @@ if errorlevel 1 (
     echo preserve=
 )
 
-rem --- 4. zip ---------------------------------------------------------------
+rem --- 5. zip ---------------------------------------------------------------
 echo.
-echo [4/5] Pakowanie do %RELEASE_DIR%\%PACKAGE_NAME%.zip ...
+echo [5/6] Pakowanie do %RELEASE_DIR%\%PACKAGE_NAME%.zip ...
 "%TAR%" -a -c -f "%RELEASE_DIR%\%PACKAGE_NAME%.zip" -C "%RELEASE_DIR%" "%APP_NAME%"
 if errorlevel 1 (
     echo [BLAD] Tworzenie zip nie powiodlo sie.
     goto :fail
 )
 
-rem --- 5. kopia do wspolnego folderu wydan ------------------------------------
+rem --- 6. kopia do wspolnego folderu wydan ------------------------------------
 echo.
-echo [5/5] Kopiowanie paczki do %RELEASES_DIR% ...
+echo [6/6] Kopiowanie paczki do %RELEASES_DIR% ...
 if not exist "%RELEASES_DIR%" mkdir "%RELEASES_DIR%"
 if not exist "%RELEASES_DIR%" (
     echo [BLAD] Nie udalo sie utworzyc folderu %RELEASES_DIR%.
